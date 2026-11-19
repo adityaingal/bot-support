@@ -50,5 +50,65 @@
     "ignore_users": [],
     "auto_delete_duration": null,
     "last_updated": "2026-10-22T15:41:42.334565"
+  },
+  "1520859132138360883": {
+    "guild_id": "1520859132138360883",
+    "log_channels": {
+      "message_events": 1520860201069183016,
+      "join_leave_events": 1520860201069183016,
+      "member_moderation": 1520860201069183016,
+      "voice_events": 1520860201069183016,
+      "channel_events": 1520860201069183016,
+      "role_events": 1520860201069183016,
+      "emoji_events": 1520860201069183016,
+      "reaction_events": 1520860201069183016,
+      "system_events": 1520860201069183016
+    },
+    "log_enabled": {
+      "message_events": true,
+      "join_leave_events": true,
+      "member_moderation": true,
+      "voice_events": true,
+      "channel_events": true,
+      "role_events": true,
+      "emoji_events": true,
+      "reaction_events": true,
+      "system_events": true
+    },
+    "ignore_channels": [],
+    "ignore_roles": [],
+    "ignore_users": [],
+    "auto_delete_duration": null,
+    "last_updated": "2026-11-19T21:14:24.410752"
+  },
+  "1570233952600592409": {
+    "guild_id": "1570233952600592409",
+    "log_channels": {
+      "message_events": 1570233953829388379,
+      "join_leave_events": 1570233953829388379,
+      "member_moderation": 1570233953829388379,
+      "voice_events": 1570233953829388379,
+      "channel_events": 1570233953829388379,
+      "role_events": 1570233953829388379,
+      "emoji_events": 1570233953829388379,
+      "reaction_events": 1570233953829388379,
+      "system_events": 1570233953829388379
+    },
+    "log_enabled": {
+      "message_events": true,
+      "join_leave_events": true,
+      "member_moderation": true,
+      "voice_events": true,
+      "channel_events": true,
+      "role_events": true,
+      "emoji_events": true,
+      "reaction_events": true,
+      "system_events": true
+    },
+    "ignore_channels": [],
+    "ignore_roles": [],
+    "ignore_users": [],
+    "auto_delete_duration": null,
+    "last_updated": "2026-11-19T21:14:25.965186"
   }
 }
