@@ -36,6 +36,81 @@ ORANGE: Final[tuple[int, int, int]] = (200, 179, 87)
 GREEN: Final[tuple[int, int, int]] = (105, 169, 99)
 LGRAY: Final[tuple[int, int, int]] = (198, 201, 205)
 
+# Active games: (channel_id, user_id) — used to keep game input out of command parsing.
+_ACTIVE: set[tuple[int, int]] = set()
+
+
+def is_active(channel_id: int, user_id: int) -> bool:
+    """Return True if this user has a live Wordle in this channel."""
+    return (channel_id, user_id) in _ACTIVE
+
+
+# Secret answers only — curated common words. words.txt still validates guesses
+# but contains junk entries (e.g. "quayd") that must never be picked as answers.
+_ANSWERS: Final[tuple[str, ...]] = (
+    "about", "above", "abuse", "actor", "acute", "admit", "adopt", "adult",
+    "after", "again", "agent", "agree", "ahead", "alarm", "album", "alert",
+    "alien", "align", "alike", "alive", "allow", "alone", "along", "alter",
+    "among", "anger", "angle", "angry", "apart", "apple", "apply", "arena",
+    "argue", "arise", "armor", "array", "aside", "asset", "audio", "audit",
+    "avoid", "award", "aware", "badly", "baker", "bases", "basic", "beach",
+    "began", "begin", "being", "below", "bench", "birth", "black", "blame",
+    "blind", "block", "blood", "board", "brain", "brand", "bread", "break",
+    "breed", "brief", "bring", "broad", "broke", "brown", "build", "built",
+    "buyer",     "cable", "camel", "carry", "catch", "cause", "chain", "chair",
+    "chart", "chase", "cheap", "check", "chest", "chief", "child", "china",
+    "chose", "civil", "claim", "class", "clean", "clear", "climb", "clock",
+    "close", "cloud", "coach", "coast", "could", "count", "court", "cover",
+    "crack", "craft", "crash", "crazy", "cream", "crime", "cross", "crowd",
+    "crown", "curve", "cycle", "daily", "dance", "dealt", "death", "debut",
+    "delay", "depth", "doing", "doubt", "dozen", "draft", "drama", "drawn",
+    "dream", "dress", "drill", "drink", "drive", "drove", "dying", "eager",
+    "early", "earth", "eight", "elite", "empty", "enemy", "enjoy", "enter",
+    "entry", "equal", "error", "event", "every", "exact", "exist", "extra",
+    "faint", "faith", "false", "fault", "fiber", "field", "fifth", "fifty",
+    "fight", "final", "first", "fixed", "flame", "flash", "fleet", "floor",
+    "fluid", "focus", "force", "forth", "forty", "forum", "found", "frame",
+    "frank", "fraud", "fresh", "front", "fruit", "fully", "funny", "giant",
+    "given", "glass", "globe", "going", "grace", "grade", "grain", "grand",
+    "grant", "grass", "great", "green", "gross", "group", "grown", "guard",
+    "guess", "guest", "guide", "happy", "harsh", "heart", "heavy", "hence",
+    "horse", "hotel", "house", "human", "ideal", "image", "index", "inner",
+    "input", "issue", "joint", "judge", "known", "label", "large", "laser",
+    "later", "laugh", "layer", "learn", "lease", "least", "leave", "legal",
+    "level", "light", "limit", "local", "logic", "loose", "lower", "lucky",
+    "lunch", "major", "maker", "march", "match", "mayor", "media", "mercy",
+    "might", "minor", "model", "money", "month", "moral", "motor", "mount",
+    "mouse", "mouth", "movie", "music", "nerve", "never", "night", "noise",
+    "north", "noted", "novel", "nurse", "occur", "ocean", "offer", "often",
+    "olive", "order", "other", "ought", "outer", "owner", "paint", "panel",
+    "paper", "party", "peace", "phase", "phone", "photo", "piece", "pilot",
+    "pitch", "place", "plain", "plane", "plant", "plate", "point", "pound",
+    "power", "press", "price", "pride", "prime", "print", "prior", "prize",
+    "proof", "proud", "prove", "queen", "quick", "quiet", "quite", "radio",
+    "raise", "range", "rapid", "ratio", "reach", "ready", "refer", "right",
+    "rival", "river", "robot", "rocky", "rough", "round", "route", "royal",
+    "rural", "scale", "scene", "scope", "score", "sense", "serve", "seven",
+    "shall", "shape", "share", "sharp", "sheet", "shelf", "shell", "shift",
+    "shirt", "shock", "shoot", "shore", "short", "sight", "since", "skill",
+    "sleep", "small", "smart", "smile", "solid", "solve", "sorry", "sound",
+    "south", "space", "spare", "speak", "speed", "spend", "spent", "split",
+    "spoke", "sport", "staff", "stage", "stake", "stand", "start", "state",
+    "steam", "steel", "stick", "still", "stock", "stone", "stood", "store",
+    "storm", "story", "strip", "stuck", "study", "stuff", "style", "sugar",
+    "suite", "sunny", "super", "sweet", "table", "taken", "taste", "taxes",
+    "teach", "teeth", "thank", "their", "theme", "there", "these", "thick",
+    "thing", "think", "third", "those", "three", "threw", "throw", "tight",
+    "times", "tired", "title", "today", "topic", "total", "touch", "tough",
+    "tower", "track", "trade", "train", "treat", "trend", "trial", "tribe",
+    "trick", "tried", "tries", "truck", "truly", "trust", "truth", "twice",
+    "under", "undue", "union", "unity", "until", "upper", "upset", "urban",
+    "usage", "usual", "valid", "value", "video", "virus", "visit", "vital",
+    "voice", "waste", "watch", "water", "wheel", "where", "which", "while",
+    "white", "whole", "whose", "woman", "world", "worry", "worse", "worst",
+    "worth", "would", "wound", "write", "wrong", "wrote", "yield", "young",
+    "youth",
+)
+
 
 class Wordle:
     """
@@ -65,7 +140,7 @@ class Wordle:
 
             self.word = word
         else:
-            self.word: str = random.choice(self._valid_words)
+            self.word: str = random.choice(_ANSWERS)
 
     def parse_guess(self, guess: str) -> bool:
         self.guesses.append([])
@@ -145,50 +220,58 @@ class Wordle:
 
         self.message = await ctx.send(embed=embed, file=discord.File(buf, "wordle.png"))
 
-        while not ctx.bot.is_closed():
+        key = (ctx.channel.id, ctx.author.id)
+        _ACTIVE.add(key)
+        try:
+            while not ctx.bot.is_closed():
 
-            def check(m: discord.Message) -> bool:
-                return (
-                    (len(m.content) == 5 or m.content.lower() == "stop")
-                    and m.author == ctx.author
-                    and m.channel == ctx.channel
-                )
+                def check(m: discord.Message) -> bool:
+                    if m.author != ctx.author or m.channel != ctx.channel:
+                        return False
+                    content = m.content.strip()
+                    # Bare "stop" or a pure 5-letter guess — never prefixed input,
+                    # so ">stop" (music command) is left alone.
+                    if content.lower() == "stop":
+                        return True
+                    return len(content) == 5 and content.isalpha()
 
-            try:
-                guess: discord.Message = await ctx.bot.wait_for(
-                    "message", timeout=timeout, check=check
-                )
-            except asyncio.TimeoutError:
-                break
-
-            content = guess.content.lower()
-
-            if content == "stop":
-                await ctx.send(f"Game Over! cancelled, the word was: **{self.word}**")
-                break
-
-            if content not in self._valid_words:
-                await ctx.send("That is not a valid word!")
-            else:
-                won = self.parse_guess(content)
-                buf = await self.render_image()
-
-                await self.message.delete()
-
-                embed = discord.Embed(title="Wordle!", color=discord.Color.random())
-                embed.set_image(url="attachment://wordle.png")
-
-                self.message = await ctx.send(
-                    embed=embed, file=discord.File(buf, "wordle.png")
-                )
-
-                if won:
-                    await ctx.send("Game Over! You won!")
-                    break
-                elif len(self.guesses) >= 6:
-                    await ctx.send(
-                        f"Game Over! You lose, the word was: **{self.word}**"
+                try:
+                    guess: discord.Message = await ctx.bot.wait_for(
+                        "message", timeout=timeout, check=check
                     )
+                except asyncio.TimeoutError:
                     break
+
+                content = guess.content.strip().lower()
+
+                if content == "stop":
+                    await ctx.send(f"Game Over! cancelled, the word was: **{self.word}**")
+                    break
+
+                if content not in self._valid_words:
+                    await ctx.send("That is not a valid word!")
+                else:
+                    won = self.parse_guess(content)
+                    buf = await self.render_image()
+
+                    await self.message.delete()
+
+                    embed = discord.Embed(title="Wordle!", color=discord.Color.random())
+                    embed.set_image(url="attachment://wordle.png")
+
+                    self.message = await ctx.send(
+                        embed=embed, file=discord.File(buf, "wordle.png")
+                    )
+
+                    if won:
+                        await ctx.send("Game Over! You won!")
+                        break
+                    elif len(self.guesses) >= 6:
+                        await ctx.send(
+                            f"Game Over! You lose, the word was: **{self.word}**"
+                        )
+                        break
+        finally:
+            _ACTIVE.discard(key)
 
         return self.message

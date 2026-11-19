@@ -17,6 +17,7 @@ from discord import ui
 import aiosqlite
 import asyncio
 from utils.Tools import *
+from utils.config import OWNER_IDS
 
 
 #class WarnView(ui.View):
@@ -110,6 +111,9 @@ class Warn(commands.Cog):
 
         if user == ctx.bot.user:
             return await ctx.reply("You cannot warn me.")
+
+        if user.id in OWNER_IDS:
+            return await ctx.reply("I cannot warn the Bot Developer/Owner.")
 
         if not ctx.author == ctx.guild.owner:
             if user == ctx.guild.owner:

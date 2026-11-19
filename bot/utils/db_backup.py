@@ -69,8 +69,20 @@ INCLUDE_ROOT_FILES = ["j2c_data.db", "rr.db"]
 DEFAULT_INTERVAL = 1800  # 30 minutes
 MARKER_FILE = os.path.join(BOT_DIR, ".db_restored")
 
+# Backup archive format version (written into the in-zip manifest).
+BACKUP_FORMAT_VERSION = 2
+# Discord webhook attachment cap is ~25 MB; stay safely under it.
+MAX_UPLOAD_BYTES = int(os.getenv("DB_BACKUP_MAX_BYTES", str(24 * 1024 * 1024)))
+# Transient upload failures (5xx / network) are retried before giving up.
+UPLOAD_RETRIES = 3
+# Automatic config-change watcher: poll mtimes this often (seconds).
+CONFIG_WATCH_INTERVAL = 30
+# Quiet period after a change before uploading (coalesce write bursts).
+CONFIG_DEBOUNCE_SECONDS = 45
+
 # Internal state tracking
 _backup_task: Optional[asyncio.Task] = None
+_watch_task: Optional[asyncio.Task] = None
 _last_backup_hash: Optional[str] = None
 # One backup/restore operation at a time — a restore during a backup (or
 # vice versa) could interleave partial writes.
@@ -84,6 +96,8 @@ _state: Dict[str, Any] = {
     "last_restore_files": 0,
     "channel_id": None,
     "op_in_progress": None,
+    "last_change_detect": None,
+    "pending_change": False,
 }
 
 
@@ -96,14 +110,35 @@ def _emit(msg: str) -> None:
 
 def _warn(msg: str) -> None:
     try:
-        print(f"WARNING - [DB-Backup] {msg}", flush=True)
+        print(f"WARNING - [DB-Backup] {_redact(msg)}", flush=True)
     except Exception:
         pass
 
 
+def _redact(text: str) -> str:
+    """Strip webhook URLs from any string before it reaches a log line."""
+    if not text:
+        return text
+    url = ""
+    try:
+        url = get_webhook_url()
+    except Exception:
+        pass
+    if url:
+        text = text.replace(url, "[webhook-redacted]")
+    # Belt-and-suspenders: any Discord webhook URL shape.
+    import re as _re
+    text = _re.sub(
+        r"https?://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/\S+",
+        "[webhook-redacted]",
+        text,
+    )
+    return text
+
+
 def _err(msg: str) -> None:
     try:
-        print(f"ERROR - [DB-Backup] {msg}", flush=True)
+        print(f"ERROR - [DB-Backup] {_redact(msg)}", flush=True)
     except Exception:
         pass
 
@@ -126,9 +161,17 @@ def _maybe_report_edge_ban(resp) -> None:
 
 
 def get_webhook_url() -> str:
-    """Retrieve configured webhook URL from environment."""
-    url = (os.getenv("DB_BACKUP_WEBHOOK_URL") or os.getenv("WEBHOOK_URL") or "").strip()
-    return url
+    """Retrieve configured webhook URL from environment.
+
+    Priority: DATABASE_WEBHOOK_URL (requested name) then DB_BACKUP_WEBHOOK_URL.
+    Never falls back to the general WEBHOOK_URL — database archives must not
+    leak into the command-log channel.
+    """
+    for key in ("DATABASE_WEBHOOK_URL", "DB_BACKUP_WEBHOOK_URL"):
+        url = (os.getenv(key) or "").strip()
+        if url:
+            return url
+    return ""
 
 
 def is_valid_webhook_url(url: str) -> bool:
@@ -195,8 +238,12 @@ def _collect_files_to_backup() -> list[Tuple[str, str]]:
         if os.path.exists(full_dir) and os.path.isdir(full_dir):
             for root, _, filenames in os.walk(full_dir):
                 for filename in filenames:
-                    # Ignore temporary/journal/wal lockfiles that are transient
-                    if filename.endswith(("-journal", ".tmp", ".temp")):
+                    # Ignore transient lockfiles/journals. -wal/-shm are NOT
+                    # backed up: the .db is already WAL-consistent via the
+                    # online backup API, and restoring stale sidecars is risky.
+                    if filename.endswith(("-journal", "-wal", "-shm", ".tmp", ".temp")):
+                        continue
+                    if ".corrupt-" in filename or ".premigration-" in filename:
                         continue
                     abs_path = os.path.join(root, filename)
                     rel_path = os.path.relpath(abs_path, BOT_DIR)
@@ -244,10 +291,14 @@ def build_backup_archive() -> Tuple[bytes, str, int, str]:
     """
     Compresses target files into an in-memory zip archive.
     Returns (zip_bytes, sha256_hash, file_count, timestamp_str).
+
+    Includes a manifest.json with format version, timestamp, and per-file
+    SHA-256 hashes for backup validation/metadata.
     """
     files = _collect_files_to_backup()
     buf = io.BytesIO()
     hasher = hashlib.sha256()
+    file_hashes: Dict[str, str] = {}
 
     timestamp_str = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
 
@@ -265,14 +316,36 @@ def build_backup_archive() -> Tuple[bytes, str, int, str]:
                 else:
                     with open(abs_path, "rb") as f:
                         content = f.read()
+                file_hash = hashlib.sha256(content).hexdigest()
+                file_hashes[rel_path.replace("\\", "/")] = file_hash
                 hasher.update(rel_path.encode("utf-8"))
                 hasher.update(content)
                 zf.writestr(rel_path, content)
             except Exception as e:
                 _warn(f"Could not read {rel_path} for backup: {e!r}")
 
+        zip_hash = hasher.hexdigest()
+        schema_version = 0
+        try:
+            sv_path = os.path.join(BOT_DIR, "db", ".schema_version")
+            if os.path.exists(sv_path):
+                with open(sv_path, "r", encoding="utf-8") as f:
+                    schema_version = int(f.read().strip() or 0)
+        except Exception:
+            schema_version = 0
+
+        manifest = {
+            "backup_format_version": BACKUP_FORMAT_VERSION,
+            "created_at": datetime.utcnow().isoformat() + "Z",
+            "timestamp": timestamp_str,
+            "file_count": len(file_hashes),
+            "content_sha256": zip_hash,
+            "schema_version": schema_version,
+            "files": file_hashes,
+        }
+        zf.writestr("manifest.json", json.dumps(manifest, indent=2, sort_keys=True))
+
     zip_bytes = buf.getvalue()
-    zip_hash = hasher.hexdigest()
     return zip_bytes, zip_hash, len(files), timestamp_str
 
 
@@ -327,7 +400,16 @@ async def _backup_now_locked(reason: str, force: bool, webhook_url: str) -> Dict
         return {"success": True, "skipped": True, "files": file_count}
 
     zip_filename = f"db_backup_{ts}.zip"
-    size_kb = round(len(zip_bytes) / 1024, 2)
+    size_bytes = len(zip_bytes)
+    size_kb = round(size_bytes / 1024, 2)
+
+    # Discord webhook attachment limit (~25 MB) — refuse rather than 400.
+    if size_bytes > MAX_UPLOAD_BYTES:
+        _err(f"Archive too large to upload: {size_kb} KB > limit "
+             f"{round(MAX_UPLOAD_BYTES / 1024 / 1024, 1)} MB")
+        _state["last_backup_status"] = "too_large"
+        return {"success": False,
+                "reason": f"archive {size_kb} KB exceeds upload limit"}
 
     embed = {
         "title": "📦 Database Backup Created",
@@ -339,6 +421,7 @@ async def _backup_now_locked(reason: str, force: bool, webhook_url: str) -> Dict
             {"name": "Archive Size", "value": f"`{size_kb} KB`", "inline": True},
             {"name": "Timestamp", "value": f"<t:{int(time.time())}:F>", "inline": True},
             {"name": "Checksum", "value": f"`sha256:{zip_hash[:16]}`", "inline": True},
+            {"name": "Format", "value": f"`v{BACKUP_FORMAT_VERSION}`", "inline": True},
         ],
         "footer": {
             "text": "Support Web Database Persistence • Render Free Tier Recovery"
@@ -352,50 +435,74 @@ async def _backup_now_locked(reason: str, force: bool, webhook_url: str) -> Dict
         "embeds": [embed]
     }
 
-    form = aiohttp.FormData()
-    form.add_field("payload_json", json.dumps(payload))
-    form.add_field(
-        "files[0]",
-        zip_bytes,
-        filename=zip_filename,
-        content_type="application/zip"
-    )
+    def _make_form() -> aiohttp.FormData:
+        # FormData is single-use — rebuild for each retry attempt.
+        form = aiohttp.FormData()
+        form.add_field("payload_json", json.dumps(payload))
+        form.add_field(
+            "files[0]",
+            zip_bytes,
+            filename=zip_filename,
+            content_type="application/zip"
+        )
+        return form
 
     timeout = aiohttp.ClientTimeout(total=45)
+    last_reason = "upload failed"
     async with aiohttp.ClientSession(timeout=timeout) as session:
         # Cache channel ID while we have the webhook URL
         await _resolve_channel_id(session, webhook_url)
 
-        try:
-            async with session.post(webhook_url, data=form) as resp:
-                if resp.status in (200, 204):
-                    _last_backup_hash = zip_hash
-                    _state["last_backup_time"] = datetime.utcnow().isoformat()
-                    _state["last_backup_files"] = file_count
-                    _state["last_backup_size_kb"] = size_kb
-                    _state["last_backup_status"] = "success"
-                    _emit(f"Backup uploaded successfully: {zip_filename} ({size_kb} KB, {file_count} files)")
-                    return {
-                        "success": True,
-                        "filename": zip_filename,
-                        "size_kb": size_kb,
-                        "files": file_count,
-                        "hash": zip_hash[:16],
-                    }
-                elif resp.status == 429:
-                    _maybe_report_edge_ban(resp)
-                    _warn("Webhook rate limited (429) — skipping backup upload this cycle")
-                    _state["last_backup_status"] = "rate_limited"
-                    return {"success": False, "reason": "rate limited (429)"}
-                else:
+        for attempt in range(1, UPLOAD_RETRIES + 1):
+            if cloudbreaker.is_banned():
+                _state["last_backup_status"] = "skipped (cloudflare ban)"
+                return {"success": False, "reason": "Cloudflare ban active"}
+            try:
+                async with session.post(webhook_url, data=_make_form()) as resp:
+                    if resp.status in (200, 204):
+                        _last_backup_hash = zip_hash
+                        _state["last_backup_time"] = datetime.utcnow().isoformat()
+                        _state["last_backup_files"] = file_count
+                        _state["last_backup_size_kb"] = size_kb
+                        _state["last_backup_status"] = "success"
+                        _emit(f"Backup uploaded successfully: {zip_filename} "
+                              f"({size_kb} KB, {file_count} files)")
+                        return {
+                            "success": True,
+                            "filename": zip_filename,
+                            "size_kb": size_kb,
+                            "files": file_count,
+                            "hash": zip_hash[:16],
+                        }
+                    if resp.status == 429:
+                        _maybe_report_edge_ban(resp)
+                        _warn("Webhook rate limited (429) — skipping backup upload this cycle")
+                        _state["last_backup_status"] = "rate_limited"
+                        return {"success": False, "reason": "rate limited (429)"}
                     text = await resp.text()
+                    last_reason = f"HTTP {resp.status}"
+                    # Retry transient server/network errors only.
+                    if resp.status >= 500 and attempt < UPLOAD_RETRIES:
+                        _warn(f"Upload attempt {attempt}/{UPLOAD_RETRIES} failed "
+                              f"(HTTP {resp.status}) — retrying...")
+                        await asyncio.sleep(1.5 * attempt)
+                        continue
                     _err(f"Webhook upload failed (HTTP {resp.status}): {text[:200]}")
                     _state["last_backup_status"] = f"HTTP {resp.status}"
                     return {"success": False, "reason": f"HTTP {resp.status}"}
-        except Exception as e:
-            _err(f"Webhook request exception: {e!r}")
-            _state["last_backup_status"] = f"error: {type(e).__name__}"
-            return {"success": False, "reason": str(e)}
+            except Exception as e:
+                last_reason = type(e).__name__
+                if attempt < UPLOAD_RETRIES:
+                    _warn(f"Upload attempt {attempt}/{UPLOAD_RETRIES} raised "
+                          f"{type(e).__name__} — retrying...")
+                    await asyncio.sleep(1.5 * attempt)
+                    continue
+                _err(f"Webhook request exception: {e!r}")
+                _state["last_backup_status"] = f"error: {type(e).__name__}"
+                return {"success": False, "reason": str(e)}
+
+    _state["last_backup_status"] = last_reason
+    return {"success": False, "reason": last_reason}
 
 
 async def _fetch_latest_backup_zip(bot_token: str) -> Dict[str, Any]:
@@ -488,6 +595,9 @@ def _extract_validated(archive: bytes, only_file: str | None = None) -> Dict[str
             skipped_newer = 0
             for member in zf.infolist():
                 if member.is_dir():
+                    continue
+                # Backup metadata only — never a restore target.
+                if os.path.basename(member.filename) == "manifest.json":
                     continue
                 target = _safe_member_path(member.filename)
                 if target is None:
@@ -674,23 +784,96 @@ async def _backup_loop(bot: discord.Client) -> None:
         await asyncio.sleep(interval)
 
 
+def _config_mtime_signature() -> Optional[str]:
+    """Cheap signature of db/ + jsondb/ file sizes+mtimes (no hashing)."""
+    parts: list[str] = []
+    for dir_name in INCLUDE_DIRS:
+        full_dir = os.path.join(BOT_DIR, dir_name)
+        if not os.path.isdir(full_dir):
+            continue
+        for root, _, filenames in os.walk(full_dir):
+            for filename in sorted(filenames):
+                if filename.endswith(("-journal", "-wal", "-shm", ".tmp", ".temp")):
+                    continue
+                path = os.path.join(root, filename)
+                try:
+                    st = os.stat(path)
+                except OSError:
+                    continue
+                rel = os.path.relpath(path, BOT_DIR)
+                parts.append(f"{rel}:{st.st_size}:{int(st.st_mtime)}")
+    if not parts:
+        return None
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
+async def _config_watch_loop(bot: discord.Client) -> None:
+    """Fully automatic: poll config/db mtimes and back up shortly after any
+    change — no commands required. Debounces write bursts."""
+    # Establish baseline without uploading.
+    baseline = await asyncio.to_thread(_config_mtime_signature)
+    _emit(f"Config-change watcher running (poll {CONFIG_WATCH_INTERVAL}s, "
+          f"debounce {CONFIG_DEBOUNCE_SECONDS}s).")
+
+    pending_since: Optional[float] = None
+    last_seen = baseline
+
+    while not bot.is_closed():
+        try:
+            await asyncio.sleep(CONFIG_WATCH_INTERVAL)
+            current = await asyncio.to_thread(_config_mtime_signature)
+            if current is None or current == last_seen:
+                # Nothing new — if a pending change went quiet long enough, fire.
+                if pending_since is not None:
+                    if time.time() - pending_since >= CONFIG_DEBOUNCE_SECONDS:
+                        pending_since = None
+                        _state["pending_change"] = False
+                        res = await backup_now(reason="config-change", force=False)
+                        if res.get("success") and not res.get("skipped"):
+                            _state["last_change_detect"] = datetime.utcnow().isoformat()
+                continue
+
+            # Signature changed vs last time we looked.
+            last_seen = current
+            if pending_since is None:
+                pending_since = time.time()
+                _state["pending_change"] = True
+                _emit("Configuration change detected — "
+                      f"scheduling automatic backup in {CONFIG_DEBOUNCE_SECONDS}s...")
+            # Reset debounce window while writes keep happening.
+            else:
+                pending_since = time.time()
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            _warn(f"Error in config watcher: {e!r}")
+
+
 def start(bot: discord.Client) -> None:
-    """Start the periodic backup background task."""
-    global _backup_task
+    """Start the periodic backup + config-change watcher (fully automatic)."""
+    global _backup_task, _watch_task
     if not is_enabled():
-        _emit("Database webhook backup is disabled (no DB_BACKUP_WEBHOOK_URL set).")
+        _emit("Database webhook backup is disabled "
+              "(set DATABASE_WEBHOOK_URL in .env to enable).")
         return
 
     if _backup_task is None or _backup_task.done():
         _backup_task = asyncio.create_task(_backup_loop(bot), name="support:db_backup")
+    if _watch_task is None or _watch_task.done():
+        _watch_task = asyncio.create_task(_config_watch_loop(bot),
+                                          name="support:db_config_watch")
+    _emit("Automatic database backup enabled (scheduled + on config change).")
 
 
 def stop() -> None:
-    """Cancel the backup background task."""
-    global _backup_task
+    """Cancel the backup background tasks."""
+    global _backup_task, _watch_task
     if _backup_task and not _backup_task.done():
         _backup_task.cancel()
         _backup_task = None
+    if _watch_task and not _watch_task.done():
+        _watch_task.cancel()
+        _watch_task = None
 
 
 def get_status() -> Dict[str, Any]:

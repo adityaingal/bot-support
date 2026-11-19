@@ -27,6 +27,7 @@ import requests
 import aiohttp
 import time
 from datetime import datetime, timezone, timedelta
+from utils.config import OWNER_IDS
 
 
 time_regex = re.compile(r"(?:(\d{1,5})(h|s|m|d))+?")
@@ -156,6 +157,8 @@ class Message(commands.Cog):
   @commands.has_permissions(manage_messages=True)
   @commands.bot_has_permissions(manage_messages=True)
   async def user(self, ctx, member: discord.Member, search=100):
+        if member.id in OWNER_IDS:
+            return await ctx.send(f"{CROSS} | I can't purge messages of the Bot Developer/Owner.")
 
         await ctx.message.delete()
         await do_removal(ctx, search, lambda e: e.author == member)

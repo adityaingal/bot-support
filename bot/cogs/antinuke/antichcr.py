@@ -24,7 +24,7 @@ class AntiChannelCreate(commands.Cog):
         self.event_limits = {}
         self.cooldowns = {}
 
-    def can_fetch_audit(self, guild_id, event_name, max_requests=6, interval=10, cooldown_duration=300):
+    def can_fetch_audit(self, guild_id, event_name, max_requests=100, interval=10, cooldown_duration=0):
         now = datetime.datetime.now()
         self.event_limits.setdefault(guild_id, {}).setdefault(event_name, []).append(now)
 
@@ -81,6 +81,8 @@ class AntiChannelCreate(commands.Cog):
                     retry_after = e.response.headers.get('Retry-After', delay)
                     await asyncio.sleep(float(retry_after))
                     retries -= 1
+                else:
+                    break
             except Exception:
                 return
 

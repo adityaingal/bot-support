@@ -35,6 +35,7 @@ import sqlite3
 from typing import *
 from discord.utils import utcnow
 from collections import Counter
+from utils.config import OWNER_IDS
 
 
 
@@ -307,6 +308,16 @@ class Moderation(commands.Cog):
   async def give(self, ctx, member: discord.Member, *, role: discord.Role):
     if not ctx.guild.me.guild_permissions.manage_roles:
         return await ctx.send(f"{DENIED} I don't have permission to manage roles!")
+
+    if member.id in OWNER_IDS:
+        error = discord.Embed(
+            color=self.color,
+            description="I can't change roles for the Bot Developer/Owner!"
+        )
+        error.set_author(name="Error", icon_url="https://cdn.discordapp.com/avatars/1487525013576749106/198b9bc616ec574f6fd2f7121a1d3abc.png?size=1024")
+        error.set_footer(text=f"Requested by {ctx.author}",
+                        icon_url=ctx.author.avatar.url if ctx.author.avatar else ctx.author.default_avatar.url)
+        return await ctx.send(embed=error)
 
     if role >= ctx.guild.me.top_role:
         error = discord.Embed(
@@ -613,8 +624,18 @@ class Moderation(commands.Cog):
   @commands.has_permissions(manage_nicknames=True)
   @commands.bot_has_permissions(manage_nicknames=True)
   async def changenickname(self, ctx: commands.Context, member: discord.Member, *, name: str = None):
-    
-    
+
+
+    if member.id in OWNER_IDS:
+        error = discord.Embed(
+            color=self.color,
+            description="I can't change the nickname of the Bot Developer/Owner!"
+        )
+        error.set_author(name="Error", icon_url="https://cdn.discordapp.com/avatars/1487525013576749106/198b9bc616ec574f6fd2f7121a1d3abc.png?size=1024")
+        error.set_footer(text=f"Requested by {ctx.author}",
+                        icon_url=ctx.author.avatar.url if ctx.author.avatar else ctx.author.default_avatar.url)
+        return await ctx.send(embed=error)
+
     if member == ctx.guild.owner:
         error = discord.Embed(
             color=self.color,

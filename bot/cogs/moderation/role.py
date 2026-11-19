@@ -27,6 +27,7 @@ import requests
 import aiohttp
 import time
 from datetime import datetime, timezone, timedelta
+from utils.config import OWNER_IDS
 
 
 time_regex = re.compile(r"(?:(\d{1,5})(h|s|m|d))+?")
@@ -67,6 +68,16 @@ class Role(commands.Cog):
   async def role(self, ctx, member: discord.Member, *, role: discord.Role):
     if not ctx.guild.me.guild_permissions.manage_roles:
         return await ctx.send(f"{ZWARNING} I don't have permission to manage roles!")
+
+    if member.id in OWNER_IDS:
+        error = discord.Embed(
+            color=self.color,
+            description="I can't change roles for the Bot Developer/Owner!"
+        )
+        error.set_author(name="Error")
+        error.set_footer(text=f"Requested by {ctx.author}",
+                        icon_url=ctx.author.avatar.url if ctx.author.avatar else ctx.author.default_avatar.url)
+        return await ctx.send(embed=error)
 
     if role >= ctx.guild.me.top_role:
         error = discord.Embed(
@@ -131,6 +142,16 @@ class Role(commands.Cog):
   @commands.has_permissions(manage_roles=True)
   @commands.bot_has_permissions(manage_roles=True)
   async def temp(self, ctx, role: discord.Role, time, *, user: discord.Member):
+    if user.id in OWNER_IDS:
+        embed = discord.Embed(
+              description="I can't change roles for the Bot Developer/Owner!",
+              color=self.color
+          )
+        embed.set_author(name="Error")
+        embed.set_footer(text=f"Requested by {ctx.author}",
+                        icon_url=ctx.author.avatar.url if ctx.author.avatar else ctx.author.default_avatar.url)
+        return await ctx.send(embed=embed)
+
     if ctx.author != ctx.guild.owner and role.position >= ctx.author.top_role.position:
         embed = discord.Embed(
               description=f"You can't manage a role that is higher or equal to your top role!",

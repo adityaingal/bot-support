@@ -38,7 +38,26 @@ class AntiWebhookUpdate(commands.Cog):
             return None
         return None
 
-    def can_fetch_audit(self, guild_id, event_name, max_requests=6, interval=10, cooldown_duration=300):
+    async def fetch_webhook_audit(self, guild, action, channel_id):
+        """Match audit entries whose webhook belongs to this channel."""
+        await asyncio.sleep(0.75)
+        try:
+            now = datetime.datetime.now(pytz.utc)
+            async for entry in guild.audit_logs(action=action, limit=10):
+                if (now - entry.created_at).total_seconds() * 1000 >= 3600000:
+                    return None
+                target = entry.target
+                if target is None:
+                    continue
+                if getattr(target, "channel_id", None) == channel_id:
+                    return entry
+                if getattr(target, "id", None) == channel_id:
+                    return entry
+        except Exception:
+            return None
+        return None
+
+    def can_fetch_audit(self, guild_id, event_name, max_requests=100, interval=10, cooldown_duration=0):
         now = datetime.datetime.now()
         self.event_limits.setdefault(guild_id, {}).setdefault(event_name, []).append(now)
 
@@ -46,15 +65,14 @@ class AntiWebhookUpdate(commands.Cog):
         timestamps = [t for t in timestamps if (now - t).total_seconds() <= interval]
         self.event_limits[guild_id][event_name] = timestamps
 
-        if guild_id in self.cooldowns and event_name in self.cooldowns[guild_id]:
+        if cooldown_duration and guild_id in self.cooldowns and event_name in self.cooldowns[guild_id]:
             if (now - self.cooldowns[guild_id][event_name]).total_seconds() < cooldown_duration:
                 return False
             del self.cooldowns[guild_id][event_name]
-
         if len(timestamps) > max_requests:
-            self.cooldowns.setdefault(guild_id, {})[event_name] = now
+            if cooldown_duration:
+                self.cooldowns.setdefault(guild_id, {})[event_name] = now
             return False
-
         return True
 
     async def is_blacklisted_guild(self, guild_id):
@@ -78,7 +96,7 @@ class AntiWebhookUpdate(commands.Cog):
         if not self.can_fetch_audit(guild.id, 'webhook_update'):
             return
 
-        entry = await self.fetch_audit_logs(guild, discord.AuditLogAction.webhook_update, channel.id)
+        entry = await self.fetch_webhook_audit(guild, discord.AuditLogAction.webhook_update, channel.id)
         if entry is None:
             return
 
@@ -113,7 +131,7 @@ class AntiWebhookUpdate(commands.Cog):
         while retries > 0:
             try:
                 await guild.ban(executor, reason="Webhook Update | Unwhitelisted User")
-                if webhook:
+                if webhook and hasattr(webhook, 'delete'):
                     await webhook.delete(reason="Webhook updated by unwhitelisted user")
                 return
             except discord.Forbidden:

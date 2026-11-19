@@ -16,6 +16,7 @@ import sqlite3
 from datetime import datetime, timedelta
 import re
 from utils.cv2 import CV2
+from utils.config import OWNER_IDS
 
 DB_FILE = "db/jail.db"
 
@@ -130,6 +131,9 @@ class Jail(commands.Cog):
     @commands.command(name="jail")
     @commands.has_permissions(manage_roles=True)
     async def jail(self, ctx, member: discord.Member, duration: str = None, *, reason="No reason provided"):
+        if member.id in OWNER_IDS:
+            return await ctx.send(view=CV2("❌ Error", "I can't jail the Bot Developer/Owner!"))
+
         jail_role_id = self.get_setting(ctx.guild.id, "jail_role")
         jail_channel_id = self.get_setting(ctx.guild.id, "jail_channel")
         log_channel_id = self.get_setting(ctx.guild.id, "log_channel")

@@ -24,21 +24,20 @@ class AntiChannelUpdate(commands.Cog):
         self.event_limits = {}
         self.cooldowns = {}
 
-    def can_fetch_audit(self, guild_id, event_name, max_requests=5, interval=10, cooldown_duration=300):
+    def can_fetch_audit(self, guild_id, event_name, max_requests=100, interval=10, cooldown_duration=0):
+        # Fixed: old code blacked out 300s after 5 events — disabled antinuke during nukes.
         now = datetime.datetime.now()
         self.event_limits.setdefault(guild_id, {}).setdefault(event_name, []).append(now)
-
         timestamps = self.event_limits[guild_id][event_name]
         timestamps = [t for t in timestamps if (now - t).total_seconds() <= interval]
         self.event_limits[guild_id][event_name] = timestamps
-
-        if guild_id in self.cooldowns and event_name in self.cooldowns[guild_id]:
+        if cooldown_duration and guild_id in self.cooldowns and event_name in self.cooldowns[guild_id]:
             if (now - self.cooldowns[guild_id][event_name]).total_seconds() < cooldown_duration:
                 return False
             del self.cooldowns[guild_id][event_name]
-
         if len(timestamps) > max_requests:
-            self.cooldowns.setdefault(guild_id, {})[event_name] = now
+            if cooldown_duration:
+                self.cooldowns.setdefault(guild_id, {})[event_name] = now
             return False
         return True
 
@@ -112,6 +111,8 @@ class AntiChannelUpdate(commands.Cog):
                         retries -= 1
                     else:
                         break
+                else:
+                    break
             except Exception:
                 return
 
@@ -133,5 +134,7 @@ class AntiChannelUpdate(commands.Cog):
                         retries -= 1
                     else:
                         break
+                else:
+                    break
             except Exception:
                 return

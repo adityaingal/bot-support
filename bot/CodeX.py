@@ -221,6 +221,7 @@ from utils.emoji import SUCCESS, ERROR, TICK, CROSS, REACTION_TEST_EMOJIS
 from utils.sync_emojis import run_sync
 from utils import keepalive
 from utils import db_backup
+from utils import auto_setup
 from utils.http import http_client, describe_http_failure, log_discord_once
 from utils import cloudbreaker
 from utils import dbhealth
@@ -551,11 +552,22 @@ async def on_ready():
         db_backup.start(client)  # own task; initial delay of 120s built in
     except Exception as e:
         log_warning(f"Database backup task start failed: {e!r}")
+    # Automatic per-guild defaults for every existing server (idempotent).
+    try:
+        asyncio.create_task(auto_setup.auto_setup_all(client), name="support:auto_setup")
+    except Exception as e:
+        log_warning(f"Auto-setup task start failed: {e!r}")
     log_info("Background tasks started.")
 
 
 @client.event
 async def on_guild_join(guild: discord.Guild):
+    # Automatic per-guild defaults (prefix/antinuke/welcome/tickets/logging).
+    try:
+        await auto_setup.setup_guild_defaults(client, guild)
+    except Exception as e:
+        log_warning(f"Auto-setup failed for {guild.name}: {e!r}")
+
     # Log when the bot joins a server
     log_channel = client.get_channel(LOG_CHANNEL_ID)
     if log_channel:

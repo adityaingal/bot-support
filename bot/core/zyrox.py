@@ -334,6 +334,21 @@ class zyrox(commands.AutoShardedBot):
             return
         await self.invoke(ctx)
 
+    async def process_commands(self, message: discord.Message, /) -> None:
+        # While a Wordle game is live for this user/channel, bare "stop" and
+        # 5-letter guesses belong to the game — not to commands (music `stop`
+        # was firing alongside the game cancel).
+        if not message.author.bot and message.guild is not None:
+            content = (message.content or "").strip()
+            if content and (
+                content.lower() == "stop"
+                or (len(content) == 5 and content.isalpha())
+            ):
+                from games.wordle import is_active
+                if is_active(message.channel.id, message.author.id):
+                    return
+        await super().process_commands(message)
+
 def setup_bot():
     intents = discord.Intents.all()
     bot = zyrox(intents=intents)

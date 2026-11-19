@@ -46,7 +46,7 @@ class AntiKick(commands.Cog):
             pass
         return None
 
-    def can_fetch_audit(self, guild_id, event_name, max_requests=6, interval=10, cooldown_duration=300):
+    def can_fetch_audit(self, guild_id, event_name, max_requests=100, interval=10, cooldown_duration=0):
         now = datetime.datetime.now()
         self.event_limits.setdefault(guild_id, {}).setdefault(event_name, []).append(now)
 
@@ -54,15 +54,14 @@ class AntiKick(commands.Cog):
         timestamps = [t for t in timestamps if (now - t).total_seconds() <= interval]
         self.event_limits[guild_id][event_name] = timestamps
 
-        if guild_id in self.cooldowns and event_name in self.cooldowns[guild_id]:
+        if cooldown_duration and guild_id in self.cooldowns and event_name in self.cooldowns[guild_id]:
             if (now - self.cooldowns[guild_id][event_name]).total_seconds() < cooldown_duration:
                 return False
             del self.cooldowns[guild_id][event_name]
-
         if len(timestamps) > max_requests:
-            self.cooldowns.setdefault(guild_id, {})[event_name] = now
+            if cooldown_duration:
+                self.cooldowns.setdefault(guild_id, {})[event_name] = now
             return False
-
         return True
 
     @commands.Cog.listener()

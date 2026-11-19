@@ -38,8 +38,8 @@ def creator_credit() -> str:
 
 
 # ── Developer credit (Developer Info / Team Info embeds) ─────────────────────
-DEV_NAME = os.getenv("DEV_NAME", "MD")
-DEV_ID   = os.getenv("DEV_ID", "1466133502939365437").strip()
+DEV_NAME = os.getenv("DEV_NAME", "Developer")
+DEV_ID   = os.getenv("DEV_ID", "").strip()
 
 BOT_INVITE_URL = os.getenv(
     "BOT_INVITE_URL",
@@ -56,8 +56,10 @@ def dev_credit() -> str:
 CMD_WEBHOOK_URL = os.getenv("CMD_WEBHOOK_URL")
 
 # ── Owner / Staff IDs ─────────────────────────────────────────────────────────
-# Edit OWNER_IDS in .env — comma-separated, no spaces needed.
-# Example:  OWNER_IDS = 1365657651823771719,1466133502939365437
+# Set OWNER_IDS in .env — comma-separated Discord user IDs.
+# Example:  OWNER_IDS=123456789012345678
+# These users are the bot developer: harmful commands (ban/kick/mute/jail/warn
+# role/nick/purge) will never target them.
 
 def _parse_ids(env_key: str, defaults: list[int]) -> list[int]:
     raw = os.getenv(env_key, "").strip()
@@ -66,7 +68,7 @@ def _parse_ids(env_key: str, defaults: list[int]) -> list[int]:
     ids = [int(p.strip()) for p in raw.split(",") if p.strip().isdigit()]
     return ids or defaults
 
-OWNER_IDS:     list[int] = _parse_ids("OWNER_IDS",     [1365657651823771719, 1466133502939365437])
+OWNER_IDS:     list[int] = _parse_ids("OWNER_IDS",     [])
 OWNER_IDS_STR: list[str] = [str(i) for i in OWNER_IDS]
 
 # Aliases kept for backwards compatibility with files that import these names

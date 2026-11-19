@@ -28,12 +28,11 @@ class AntiPrune(commands.Cog):
             async for entry in guild.audit_logs(action=action, limit=5):
                 now = datetime.datetime.now(pytz.utc)
                 created_at = entry.created_at
-                difference = (now - created_at).total_seconds() * 1000
-                    
-                if difference >= 3600000:
-                    return  None
-
-                return entry
+                age_s = (now - created_at).total_seconds()
+                # Only a prune from the last 15s caused this leave — not any prune in the last hour.
+                if age_s <= 15:
+                    return entry
+                return None
     
         except Exception:
             pass

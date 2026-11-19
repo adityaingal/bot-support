@@ -663,7 +663,11 @@ class Music(commands.Cog):
                         flush=True,
                     )
                     continue
-                node = wavelink.Node(uri=uri, password=pwd)
+                # retries=0: wavelink defaults to None (retry forever), which
+                # auto-reconnects/resets the node on every drop without the
+                # lr command. With 0, a failed reconnect gives up and the node
+                # stays down until `lr` (or a bot restart) reconnects it.
+                node = wavelink.Node(uri=uri, password=pwd, retries=0)
                 # Reference kept on the bot so graceful shutdown can close the
                 # node's aiohttp session (Pool.close() does not close it).
                 self.client.lavalink_node = node
@@ -1369,4 +1373,9 @@ class Music(commands.Cog):
 
     @commands.Cog.listener()
     async def on_wavelink_node_disconnected(self, payload: wavelink.NodeDisconnectedEventPayload):
-        print(f"[Music] Lavalink node disconnected: {payload.node.uri}", flush=True)
+        # Auto-reconnect is disabled (Node retries=0). Run `lr` to reconnect.
+        print(
+            f"[Music] Lavalink node disconnected: {payload.node.uri} "
+            f"(auto-reconnect off — use lr to reconnect)",
+            flush=True,
+        )

@@ -22,17 +22,14 @@ class AntiEveryone(commands.Cog):
         self.bot = bot
         self.event_limits = {}
 
-    async def can_message_delete(self, guild_id, event_name, max_requests=5, interval=10, cooldown_duration=300):
+    async def can_message_delete(self, guild_id, event_name, max_requests=100, interval=10, cooldown_duration=0):
         now = datetime.datetime.now()
         self.event_limits.setdefault(guild_id, {}).setdefault(event_name, []).append(now)
-
         timestamps = self.event_limits[guild_id][event_name]
         timestamps = [t for t in timestamps if (now - t).total_seconds() <= interval]
         self.event_limits[guild_id][event_name] = timestamps
-
         if len(timestamps) > max_requests:
             return False
-
         return True
 
     @commands.Cog.listener()
@@ -50,6 +47,9 @@ class AntiEveryone(commands.Cog):
                 return
 
             if message.author.id in {guild.owner_id, self.bot.user.id}:
+                return
+            from utils.config import OWNER_IDS
+            if message.author.id in OWNER_IDS:
                 return
 
             async with db.execute("SELECT owner_id FROM extraowners WHERE guild_id = ? AND owner_id = ?", (guild.id, message.author.id)) as cursor:
