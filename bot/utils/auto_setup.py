@@ -257,34 +257,9 @@ async def setup_guild_defaults(bot: discord.Client, guild: discord.Guild) -> dic
                         )
                     await asyncio.to_thread(_with_db, "db/ticket.db", _cat_op)
 
-                    # Post the panel using the ticket cog's own view builder.
-                    cog = bot.get_cog("Ticket System")
-                    view = None
-                    try:
-                        view = cog.create_panel_view(gid) if cog else None
-                    except Exception:
-                        view = None
-                    embed = discord.Embed(
-                        title=TICKET_PANEL_TITLE,
-                        description=TICKET_PANEL_DESC,
-                        color=TICKET_PANEL_COLOR,
-                    )
-                    try:
-                        if view is not None:
-                            msg = await channel.send(embed=embed, view=view)
-                        else:
-                            msg = await channel.send(embed=embed)
-
-                        def _panel_op(conn: sqlite3.Connection):
-                            conn.execute(
-                                "UPDATE guild_configs SET panel_message_id = ? "
-                                "WHERE guild_id = ?",
-                                (msg.id, gid),
-                            )
-                        await asyncio.to_thread(_with_db, "db/ticket.db", _panel_op)
-                        results["tickets"] = "panel-posted"
-                    except Exception:
-                        results["tickets"] = "category-set (panel failed)"
+                    # Panel is NOT auto-posted: panels are created on demand
+                    # via `ticket setup` so the bot never spams a panel message.
+                    results["tickets"] = "config+category-set (panel not posted)"
                 else:
                     results["tickets"] = "config-set (no category perms)"
             else:
