@@ -28,6 +28,10 @@ import asyncio
 import traceback
 from datetime import datetime
 
+from utils.logging_setup import get_logger
+
+_LOG = get_logger("database")
+
 BOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_DIR = os.path.join(BOT_DIR, "db")
 JSONDB_DIR = os.path.join(BOT_DIR, "jsondb")
@@ -65,11 +69,11 @@ _health: dict = {
 
 
 def _log(msg: str) -> None:
-    print(f"[DATABASE] {msg}", flush=True)
+    _LOG.info("[DATABASE] %s", msg)
 
 
 def _warn(msg: str) -> None:
-    print(f"WARNING - [DATABASE] {msg}", flush=True)
+    _LOG.warning("[DATABASE] %s", msg)
 
 
 # --- Discovery -------------------------------------------------------------

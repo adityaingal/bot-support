@@ -12,6 +12,7 @@
 
 from fastapi import APIRouter, Depends
 from api.dependencies import get_bot
+from api.latency import latency_ms
 from api.schemas import BotInfo, BotStatus
 from typing import TYPE_CHECKING
 from utils.config import *
@@ -30,7 +31,7 @@ async def get_status(bot: "zyrox" = Depends(get_bot)):
     return BotStatus(
         user=str(bot.user),
         id=str(bot.user.id) if bot.user else None,
-        latency=bot.latency * 1000,
+        latency=latency_ms(bot),
         guild_count=len(bot.guilds),
         user_count=sum(g.member_count or 0 for g in bot.guilds),
         shards=bot.shard_count
@@ -47,5 +48,5 @@ async def get_bot_info(bot: "zyrox" = Depends(get_bot)):
         guilds=len(bot.guilds),
         users=sum(g.member_count or 0 for g in bot.guilds),
         commands=len(bot.commands),
-        latency=f"{round(bot.latency * 1000, 2)}ms"
+        latency=f"{latency_ms(bot):.2f}ms"
     )

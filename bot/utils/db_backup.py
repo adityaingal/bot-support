@@ -38,6 +38,10 @@ from typing import Optional, Tuple, Dict, Any
 import aiohttp
 import discord
 
+from utils.logging_setup import get_logger
+
+_LOG = get_logger("dbbackup")
+
 try:
     from utils import cloudbreaker
 except Exception:  # pragma: no cover - fall back to a no-op shim
@@ -102,17 +106,11 @@ _state: Dict[str, Any] = {
 
 
 def _emit(msg: str) -> None:
-    try:
-        print(f"INFO  - [DB-Backup] {msg}", flush=True)
-    except Exception:
-        pass
+    _LOG.info("[DB-Backup] %s", _redact(msg))
 
 
 def _warn(msg: str) -> None:
-    try:
-        print(f"WARNING - [DB-Backup] {_redact(msg)}", flush=True)
-    except Exception:
-        pass
+    _LOG.warning("[DB-Backup] %s", _redact(msg))
 
 
 def _redact(text: str) -> str:
@@ -137,10 +135,7 @@ def _redact(text: str) -> str:
 
 
 def _err(msg: str) -> None:
-    try:
-        print(f"ERROR - [DB-Backup] {_redact(msg)}", flush=True)
-    except Exception:
-        pass
+    _LOG.error("[DB-Backup] %s", _redact(msg))
 
 
 def _maybe_report_edge_ban(resp) -> None:
@@ -622,7 +617,10 @@ def _extract_validated(archive: bytes, only_file: str | None = None) -> Dict[str
                         if ok:
                             skipped_newer += 1
                             continue
-                staged = os.path.join(staging, os.path.basename(target))
+                # Preserve the relative layout in staging: root and db/ copies
+                # of e.g. j2c_data.db share a basename but are distinct files.
+                staged = os.path.join(staging, os.path.relpath(target, BOT_DIR))
+                os.makedirs(os.path.dirname(staged), exist_ok=True)
                 with zf.open(member) as src, open(staged, "wb") as dst:
                     shutil.copyfileobj(src, dst)
                 extracted.append((staged, target))

@@ -343,5 +343,6 @@ class AdminConfig(BaseModel):
 class AdminConfigUpdate(BaseModel):
     maintenance_mode: Optional[bool] = None
     global_notification: Optional[str] = None
+    # UI preference only. Authorization is the shared DASHBOARD_API_KEY on every
+    # /api/v1 route; a browser-supplied "dev_id" never proved identity.
     admin_ids: Optional[List[str]] = None
-    dev_id: Optional[str] = None

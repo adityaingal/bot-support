@@ -29,6 +29,10 @@ import json
 import time
 import asyncio
 
+from utils.logging_setup import get_logger
+
+_LOG = get_logger("rest")
+
 # --- Tunables (env-overridable) -------------------------------------------
 
 def _env_float(name: str, default: float) -> float:
@@ -176,7 +180,7 @@ def suggested_wait() -> float:
 def _log(msg: str) -> None:
     global _last_log
     now = time.time()
-    print(f"[REST] {msg}", flush=True)
+    _LOG.info("[REST] %s", msg)
     _last_log = now
 
 
@@ -242,12 +246,13 @@ def report_ban(duration: float = BAN_COOLDOWN, *, status: int | None = 429,
     remaining_now = max(0.0, _blocked_until_mono - now_mono)
     if now_wall - _last_log >= _LOG_GAP or _state != STATE_EDGE_BLOCKED:
         _last_log = now_wall
-        print(
-            f"[REST] State: EDGE_BLOCKED ({classification}) — suppressing Discord "
-            f"REST for {remaining_now:.0f}s; next permitted attempt "
-            f"{time.strftime('%Y-%m-%d %H:%M:%SZ', time.gmtime(now_wall + remaining_now))}"
-            + (f" | CF-RAY={cf_ray}" if cf_ray else ""),
-            flush=True,
+        _LOG.warning(
+            "[REST] State: EDGE_BLOCKED (%s) — suppressing Discord REST for %.0fs; "
+            "next permitted attempt %s%s",
+            classification,
+            remaining_now,
+            time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime(now_wall + remaining_now)),
+            f" | CF-RAY={cf_ray}" if cf_ray else "",
         )
     _transition(STATE_EDGE_BLOCKED)
     _persist()
@@ -263,7 +268,7 @@ def report_ok() -> None:
         _last_ok_wall = time.time()
         _recovered_at_mono = time.monotonic()
         _last_log = time.time()
-        print("[REST] State: RECOVERING — Discord responding again", flush=True)
+        _LOG.info("[REST] State: RECOVERING — Discord responding again")
         _transition(STATE_RECOVERING)
         _persist()
         _schedule_warmup()
@@ -301,7 +306,7 @@ def _schedule_warmup() -> None:
         finally:
             if _state in (STATE_RECOVERING,):
                 _transition(STATE_CONNECTED)
-                print("[REST] State: CONNECTED", flush=True)
+                _LOG.info("[REST] State: CONNECTED")
                 _persist()
 
     _warm_task = loop.create_task(_warm(), name="cloudbreaker:warmup")
@@ -495,10 +500,12 @@ def _load_persisted() -> None:
         _last_cf_ray = data.get("last_cf_ray")
         _classification = data.get("classification") or "restored"
         _transition(STATE_EDGE_BLOCKED)
-        print(
-            f"[REST] Restored persisted ban state — {remaining:.0f}s remaining, "
-            f"next permitted attempt {next_attempt_utc()} ({_classification})",
-            flush=True,
+        _LOG.warning(
+            "[REST] Restored persisted ban state — %.0fs remaining, next permitted "
+            "attempt %s (%s)",
+            remaining,
+            next_attempt_utc(),
+            _classification,
         )
     except Exception:
         pass
@@ -533,7 +540,7 @@ def start_probe(token: str) -> None:
     except RuntimeError:
         return
     _probe_task = loop.create_task(_probe_loop(), name="cloudbreaker:probe")
-    print("[REST] Recovery probe started (sleeps out full cooldowns)", flush=True)
+    _LOG.info("[REST] Recovery probe started (sleeps out full cooldowns)")
 
 
 async def _probe_loop() -> None:
@@ -655,7 +662,31 @@ def install() -> None:
 
     discord.http.HTTPClient.request = patched
     _load_persisted()
-    print("[REST] Circuit breaker installed", flush=True)
+    _LOG.info("[REST] Circuit breaker installed")
+
+
+# --- Shutdown --------------------------------------------------------------
+
+async def stop() -> None:
+    """Cancel the recovery/warmup tasks so shutdown leaves no live timers.
+
+    Both tasks run on the bot's event loop; this is called from CodeX.shutdown()
+    on that same loop. Await the cancellations so no task is left pending.
+    """
+    global _probe_task, _warm_task
+    tasks = [task for task in (_probe_task, _warm_task) if task is not None]
+    for task in tasks:
+        if not task.done():
+            task.cancel()
+    for task in tasks:
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:
+            _LOG.warning("[REST] Background task ended during shutdown: %r", e)
+    _probe_task = None
+    _warm_task = None
 
 
 # --- Test support ----------------------------------------------------------

@@ -1,0 +1,3396 @@
+{
+  "repository": "https://github.com/adityaingal/bot-support.git",
+  "canonical_source": "bot/",
+  "stale_duplicate": "support-web/bot/",
+  "counts": {
+    "python_files_total": 224,
+    "command_modules": 69,
+    "antinuke_modules": 18,
+    "automod_modules": 6,
+    "event_modules": 10,
+    "game_modules": 0,
+    "api_route_modules": 4,
+    "sqlite_files": 39,
+    "json_data_files": 3,
+    "safe_add_calls": 145
+  },
+  "top_level_imports": {
+    "Cog": 1,
+    "Context": 2,
+    "PIL": 14,
+    "Tools": 1,
+    "__future__": 45,
+    "aiofiles": 1,
+    "aiohttp": 23,
+    "aiosqlite": 99,
+    "antinuke": 17,
+    "api": 21,
+    "asyncio": 104,
+    "automod": 6,
+    "base64": 4,
+    "battleship": 2,
+    "battleship_buttons": 1,
+    "binascii": 1,
+    "bisect": 1,
+    "chess": 1,
+    "chess_buttons": 1,
+    "chess_game": 2,
+    "codecs": 1,
+    "cogs": 5,
+    "collections": 5,
+    "colorama": 5,
+    "commands": 70,
+    "config": 1,
+    "connect_four": 2,
+    "connect_four_buttons": 1,
+    "contextlib": 4,
+    "core": 25,
+    "country_guess": 2,
+    "country_guess_buttons": 1,
+    "datetime": 63,
+    "deep_translator": 1,
+    "difflib": 3,
+    "discord": 483,
+    "dotenv": 2,
+    "email": 1,
+    "events": 10,
+    "fastapi": 12,
+    "functools": 3,
+    "games": 3,
+    "google": 1,
+    "hashlib": 3,
+    "importlib": 1,
+    "inspect": 2,
+    "io": 19,
+    "itertools": 2,
+    "json": 27,
+    "lights_out": 1,
+    "logging": 13,
+    "math": 3,
+    "mcstatus": 1,
+    "memory_game": 1,
+    "moderation": 15,
+    "number_slider": 2,
+    "os": 61,
+    "paginator": 2,
+    "paginators": 1,
+    "pathlib": 10,
+    "platform": 1,
+    "psutil": 4,
+    "pycloudflared": 2,
+    "pydantic": 1,
+    "pytz": 18,
+    "random": 26,
+    "re": 27,
+    "reaction_test": 1,
+    "reaction_test_buttons": 1,
+    "requests": 8,
+    "rps": 2,
+    "rps_buttons": 1,
+    "secrets": 1,
+    "shutil": 5,
+    "signal": 1,
+    "slowapi": 5,
+    "socket": 2,
+    "sqlite3": 15,
+    "stat": 2,
+    "string": 3,
+    "subprocess": 2,
+    "sys": 19,
+    "tempfile": 8,
+    "textwrap": 1,
+    "threading": 4,
+    "tictactoe": 2,
+    "tictactoe_buttons": 1,
+    "time": 32,
+    "traceback": 5,
+    "twenty_48": 2,
+    "twenty_48_buttons": 1,
+    "typeracer": 1,
+    "types": 2,
+    "typing": 75,
+    "typing_extensions": 5,
+    "unittest": 16,
+    "urllib": 4,
+    "utils": 433,
+    "uuid": 1,
+    "uvicorn": 1,
+    "wavelink": 6,
+    "weakref": 1,
+    "wordle": 2,
+    "wordle_buttons": 3,
+    "zipfile": 3,
+    "zyrox": 28
+  },
+  "routes": [
+    {
+      "path": "/",
+      "method": "GET",
+      "protected": false,
+      "summary": "API Root"
+    },
+    {
+      "path": "/api/status",
+      "method": "GET",
+      "protected": false,
+      "summary": "Service status"
+    },
+    {
+      "path": "/api/v1/admin/config",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Admin Config"
+    },
+    {
+      "path": "/api/v1/admin/config",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Patch Admin Config"
+    },
+    {
+      "path": "/api/v1/admin/stats",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Admin Stats"
+    },
+    {
+      "path": "/api/v1/bot/info",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get bot info"
+    },
+    {
+      "path": "/api/v1/bot/status",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get bot status"
+    },
+    {
+      "path": "/api/v1/guilds/",
+      "method": "GET",
+      "protected": true,
+      "summary": "List all guilds"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get guild details"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/antinuke",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get AntiNuke config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/antinuke",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update AntiNuke config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/automod",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get AutoMod config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/automod",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update AutoMod config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/autoreact",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get AutoReact config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/autoreact",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update AutoReact config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/autorole",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get AutoRole config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/autorole",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update AutoRole config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/channels",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get guild channels"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/customroles",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get CustomRoles config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/customroles",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update CustomRoles config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/invcrole",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Invc Role config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/invcrole",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update Invc Role config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/invites",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get invite leaderboard"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/j2c",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get J2C config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/j2c",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update J2C config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/joindm",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get JoinDM config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/joindm",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update JoinDM config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/leveling",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Leveling config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/leveling",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update Leveling config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/leveling/leaderboard",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get leveling leaderboard"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/logging",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Logging config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/logging",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update Logging config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/prefix",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get guild prefix"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/prefix",
+      "method": "POST",
+      "protected": true,
+      "summary": "Update guild prefix"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/reactionroles",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Reaction Roles config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/reactionroles",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update Reaction Roles config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/roles",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get guild roles"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/tickets",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Ticket config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/tickets",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update Ticket config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/tracking",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Tracking config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/tracking",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update Tracking config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/vanityroles",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Vanity Roles setups"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/vanityroles",
+      "method": "POST",
+      "protected": true,
+      "summary": "Add/Update a Vanity Role setup"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/vanityroles/{vanity}",
+      "method": "DELETE",
+      "protected": true,
+      "summary": "Delete a Vanity Role setup"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/verification",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Verification config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/verification",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update Verification config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/welcome",
+      "method": "DELETE",
+      "protected": true,
+      "summary": "Delete Welcome config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/welcome",
+      "method": "GET",
+      "protected": true,
+      "summary": "Get Welcome config"
+    },
+    {
+      "path": "/api/v1/guilds/{guild_id}/welcome",
+      "method": "PATCH",
+      "protected": true,
+      "summary": "Update Welcome config"
+    },
+    {
+      "path": "/dashboard",
+      "method": "GET",
+      "protected": false,
+      "summary": "Operator Dashboard"
+    },
+    {
+      "path": "/health",
+      "method": "GET",
+      "protected": false,
+      "summary": "Health Check"
+    },
+    {
+      "path": "/ready",
+      "method": "GET",
+      "protected": false,
+      "summary": "Readiness Check"
+    }
+  ],
+  "modules": [
+    {
+      "path": "bot/api/__init__.py",
+      "imports": []
+    },
+    {
+      "path": "bot/api/db_manager.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "typing"
+      ]
+    },
+    {
+      "path": "bot/api/dependencies.py",
+      "imports": [
+        "core.zyrox",
+        "fastapi",
+        "fastapi.security",
+        "os",
+        "slowapi",
+        "slowapi.util",
+        "typing"
+      ]
+    },
+    {
+      "path": "bot/api/latency.py",
+      "imports": [
+        "__future__",
+        "math"
+      ]
+    },
+    {
+      "path": "bot/api/routes/__init__.py",
+      "imports": []
+    },
+    {
+      "path": "bot/api/routes/admin.py",
+      "imports": [
+        "aiosqlite",
+        "api.dependencies",
+        "api.latency",
+        "api.schemas",
+        "core.zyrox",
+        "fastapi",
+        "os",
+        "psutil",
+        "time",
+        "typing"
+      ]
+    },
+    {
+      "path": "bot/api/routes/bot.py",
+      "imports": [
+        "api.dependencies",
+        "api.latency",
+        "api.schemas",
+        "core.zyrox",
+        "fastapi",
+        "typing",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/api/routes/guilds.py",
+      "imports": [
+        "aiosqlite",
+        "api.db_manager",
+        "api.dependencies",
+        "api.schemas",
+        "cogs.commands.j2c",
+        "core.zyrox",
+        "fastapi",
+        "json",
+        "math",
+        "os",
+        "typing",
+        "utils.cache",
+        "utils.db_paths"
+      ]
+    },
+    {
+      "path": "bot/api/schemas.py",
+      "imports": [
+        "pydantic",
+        "typing"
+      ]
+    },
+    {
+      "path": "bot/api/server.py",
+      "imports": [
+        "aiohttp",
+        "api.db_manager",
+        "api.dependencies",
+        "api.routes",
+        "contextlib",
+        "fastapi",
+        "fastapi.middleware.cors",
+        "fastapi.responses",
+        "fastapi.staticfiles",
+        "json",
+        "logging",
+        "os",
+        "pathlib",
+        "slowapi",
+        "slowapi.errors",
+        "slowapi.middleware",
+        "socket",
+        "time",
+        "utils",
+        "utils.config",
+        "utils.keepalive",
+        "utils.logging_setup",
+        "wavelink"
+      ]
+    },
+    {
+      "path": "bot/CodeX.py",
+      "imports": [
+        "aiohttp",
+        "aiosqlite",
+        "api.dependencies",
+        "api.server",
+        "asyncio",
+        "cogs",
+        "core",
+        "core.Cog",
+        "core.zyrox",
+        "datetime",
+        "discord",
+        "discord.activity",
+        "discord.ext",
+        "discord.utils",
+        "dotenv",
+        "hashlib",
+        "os",
+        "random",
+        "shutil",
+        "signal",
+        "socket",
+        "subprocess",
+        "sys",
+        "threading",
+        "time",
+        "traceback",
+        "utils",
+        "utils.Tools",
+        "utils.cloudbreaker",
+        "utils.config",
+        "utils.dbpool",
+        "utils.emoji",
+        "utils.http",
+        "utils.logging_setup",
+        "utils.owner_bypass",
+        "utils.sync_emojis",
+        "utils.tunnel",
+        "uvicorn",
+        "wavelink",
+        "weakref"
+      ]
+    },
+    {
+      "path": "bot/cogs/__init__.py",
+      "imports": [
+        "__future__",
+        "antinuke.antiIntegration",
+        "antinuke.anti_member_update",
+        "antinuke.antiban",
+        "antinuke.antibotadd",
+        "antinuke.antichcr",
+        "antinuke.antichdl",
+        "antinuke.antichup",
+        "antinuke.antieveryone",
+        "antinuke.antiguild",
+        "antinuke.antikick",
+        "antinuke.antiprune",
+        "antinuke.antirlcr",
+        "antinuke.antirldl",
+        "antinuke.antirlup",
+        "antinuke.antiwebhook",
+        "antinuke.antiwebhookcr",
+        "antinuke.antiwebhookdl",
+        "automod.anti_emoji_spam",
+        "automod.anti_invites",
+        "automod.anti_mass_mention",
+        "automod.anticaps",
+        "automod.antilink",
+        "automod.antispam",
+        "colorama",
+        "commands.Birthday",
+        "commands.Embed",
+        "commands.Games",
+        "commands.Invc",
+        "commands.Media",
+        "commands.afk",
+        "commands.ai",
+        "commands.anti_unwl",
+        "commands.anti_wl",
+        "commands.antinuke",
+        "commands.automod",
+        "commands.autoreact",
+        "commands.autoresponder",
+        "commands.autorole",
+        "commands.backup",
+        "commands.blackjack",
+        "commands.blacklist",
+        "commands.block",
+        "commands.booster",
+        "commands.calc",
+        "commands.counting",
+        "commands.customrole",
+        "commands.devadmin",
+        "commands.dms",
+        "commands.emergency",
+        "commands.encryption",
+        "commands.extra",
+        "commands.extraown",
+        "commands.fastgreet",
+        "commands.filters",
+        "commands.fun",
+        "commands.general",
+        "commands.giveaway",
+        "commands.help",
+        "commands.ignore",
+        "commands.image",
+        "commands.j2c",
+        "commands.jail",
+        "commands.joindm",
+        "commands.leveling",
+        "commands.logging",
+        "commands.messages",
+        "commands.minecraft",
+        "commands.music",
+        "commands.nightmode",
+        "commands.nitro",
+        "commands.notify",
+        "commands.np",
+        "commands.owner",
+        "commands.owner2",
+        "commands.plans",
+        "commands.qr",
+        "commands.reactionroles",
+        "commands.rules",
+        "commands.say",
+        "commands.slots",
+        "commands.stats",
+        "commands.status",
+        "commands.steal",
+        "commands.stickymessage",
+        "commands.ticket",
+        "commands.timer",
+        "commands.tracking",
+        "commands.translate",
+        "commands.vanityroles",
+        "commands.verification",
+        "commands.voice",
+        "commands.welcome",
+        "commands.youtube",
+        "core",
+        "events.Errors",
+        "events.ai",
+        "events.auto",
+        "events.autoreact",
+        "events.autorole",
+        "events.greet2",
+        "events.mention",
+        "events.on_guild",
+        "events.react",
+        "events.stickymessage",
+        "moderation.ban",
+        "moderation.hide",
+        "moderation.kick",
+        "moderation.lock",
+        "moderation.message",
+        "moderation.moderation",
+        "moderation.role",
+        "moderation.snipe",
+        "moderation.timeout",
+        "moderation.topcheck",
+        "moderation.unban",
+        "moderation.unhide",
+        "moderation.unlock",
+        "moderation.unmute",
+        "moderation.warn",
+        "utils.config",
+        "zyrox.ai",
+        "zyrox.antinuke",
+        "zyrox.automod",
+        "zyrox.birth",
+        "zyrox.booster",
+        "zyrox.counting",
+        "zyrox.encryption",
+        "zyrox.extra",
+        "zyrox.fun",
+        "zyrox.games",
+        "zyrox.general",
+        "zyrox.giveaway",
+        "zyrox.ignore",
+        "zyrox.inviteTracker",
+        "zyrox.j2c",
+        "zyrox.joindm",
+        "zyrox.leveling",
+        "zyrox.logging",
+        "zyrox.mc",
+        "zyrox.moderation",
+        "zyrox.music",
+        "zyrox.server",
+        "zyrox.sticky",
+        "zyrox.vanity",
+        "zyrox.verify",
+        "zyrox.voice",
+        "zyrox.welcome"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/_common.py",
+      "imports": [
+        "__future__",
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "pytz"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/anti_member_update.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antiban.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antibotadd.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antichcr.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antichdl.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antichup.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antieveryone.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antiguild.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antiIntegration.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antikick.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antiprune.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antirlcr.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antirldl.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antirlup.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antiwebhook.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antiwebhookcr.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/antinuke/antiwebhookdl.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "pytz",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/automod/anti_emoji_spam.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "re",
+        "utils",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/automod/anti_invites.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "re",
+        "time",
+        "utils",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/automod/anti_mass_mention.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "utils",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/automod/anticaps.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "utils",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/automod/antilink.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "re",
+        "utils",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/automod/antispam.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "utils",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/afk.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "os",
+        "time",
+        "utils.Tools",
+        "utils.cache",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/ai.py",
+      "imports": [
+        "PIL",
+        "aiohttp",
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "google.generativeai",
+        "io",
+        "logging",
+        "os",
+        "random",
+        "typing",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.paginator",
+        "utils.paginators"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/anti_unwl.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.Tools",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.owner_bypass"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/anti_wl.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.Tools",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.owner_bypass"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/antinuke.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.owner_bypass"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/automod.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/autoreact.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "re",
+        "utils.Tools",
+        "utils.cache",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/autoresponder.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "os",
+        "utils.Tools",
+        "utils.cache",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/autorole.py",
+      "imports": [
+        "__future__",
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "logging",
+        "typing",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/backup.py",
+      "imports": [
+        "core",
+        "discord",
+        "discord.ext",
+        "utils",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/Birthday.py",
+      "imports": [
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.cv2",
+        "utils.jsonio"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/blackjack.py",
+      "imports": [
+        "PIL",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "os",
+        "random",
+        "typing",
+        "utils.Tools",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/blacklist.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "os",
+        "typing",
+        "utils.Tools",
+        "utils.cache",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.paginator"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/block.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/booster.py",
+      "imports": [
+        "__future__",
+        "aiosqlite",
+        "asyncio",
+        "core",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ext.commands",
+        "discord.ui",
+        "json",
+        "logging",
+        "re",
+        "time",
+        "typing",
+        "utils.Tools",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/calc.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "discord.ui"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/counting.py",
+      "imports": [
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "json",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.jsonio"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/customrole.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "discord.ext.commands",
+        "discord.ui",
+        "typing",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/devadmin.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/dms.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.config",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/Embed.py",
+      "imports": [
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "os",
+        "re",
+        "utils.Tools",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/emergency.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.owner_bypass"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/encryption.py",
+      "imports": [
+        "base64",
+        "binascii",
+        "codecs",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "secrets",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/extra.py",
+      "imports": [
+        "aiohttp",
+        "aiosqlite",
+        "asyncio",
+        "core",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ext.commands",
+        "discord.ui",
+        "os",
+        "psutil",
+        "requests",
+        "sys",
+        "time",
+        "typing",
+        "utils",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/extraown.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/fastgreet.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "os"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/filters.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "typing",
+        "utils.Tools",
+        "wavelink"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/fun.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "random",
+        "utils.Tools",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/Games.py",
+      "imports": [
+        "asyncio",
+        "core",
+        "discord",
+        "discord.ext",
+        "games",
+        "os",
+        "random",
+        "utils.Tools",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/general.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.colour",
+        "discord.ext",
+        "discord.ext.commands",
+        "discord.ext.commands.errors",
+        "discord.ui",
+        "discord.utils",
+        "hashlib",
+        "psutil",
+        "random",
+        "re",
+        "requests",
+        "sqlite3",
+        "string",
+        "time",
+        "traceback",
+        "typing",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.http"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/giveaway.py",
+      "imports": [
+        "aiohttp",
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "discord.utils",
+        "logging",
+        "os",
+        "pytz",
+        "random",
+        "sqlite3",
+        "time",
+        "typing",
+        "utils.Tools",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/help.py",
+      "imports": [
+        "asyncio",
+        "contextlib",
+        "core",
+        "core.Cog",
+        "core.zyrox",
+        "difflib",
+        "discord",
+        "discord.ext",
+        "itertools",
+        "json",
+        "utils",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/ignore.py",
+      "imports": [
+        "__future__",
+        "aiosqlite",
+        "core",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "typing",
+        "utils.Tools",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/image.py",
+      "imports": [
+        "aiohttp",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "os",
+        "random",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/Invc.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/j2c.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "typing",
+        "utils.cv2",
+        "utils.db_paths"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/jail.py",
+      "imports": [
+        "datetime",
+        "discord",
+        "discord.ext",
+        "re",
+        "sqlite3",
+        "utils.config",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/joindm.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.jsonio"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/leveling.py",
+      "imports": [
+        "PIL",
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "io",
+        "json",
+        "logging",
+        "math",
+        "os",
+        "random",
+        "re",
+        "requests",
+        "typing",
+        "utils.cache",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/logging.py",
+      "imports": [
+        "aiofiles",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "json",
+        "logging",
+        "os",
+        "pathlib",
+        "re",
+        "time",
+        "typing",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/Media.py",
+      "imports": [
+        "aiosqlite",
+        "collections",
+        "discord",
+        "discord.ext",
+        "time",
+        "utils.Tools",
+        "utils.cache",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/messages.py",
+      "imports": [
+        "aiosqlite",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "os",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/minecraft.py",
+      "imports": [
+        "PIL",
+        "aiosqlite",
+        "asyncio",
+        "base64",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "io",
+        "mcstatus",
+        "os",
+        "re",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/music.py",
+      "imports": [
+        "PIL",
+        "aiohttp",
+        "asyncio",
+        "base64",
+        "core",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "io",
+        "json",
+        "os",
+        "random",
+        "re",
+        "typing",
+        "utils",
+        "utils.Tools",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.logging_setup",
+        "wavelink",
+        "wavelink.enums"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/nightmode.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "os",
+        "utils.Tools",
+        "utils.cv2",
+        "utils.owner_bypass"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/nitro.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "discord.ui"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/notify.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "utils.Tools",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/np.py",
+      "imports": [
+        "aiosqlite",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "typing",
+        "utils",
+        "utils.cache",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/owner.py",
+      "imports": [
+        "PIL",
+        "__future__",
+        "aiosqlite",
+        "asyncio",
+        "cogs.moderation.message",
+        "core",
+        "datetime",
+        "discord",
+        "discord.errors",
+        "discord.ext",
+        "discord.ui",
+        "io",
+        "os",
+        "requests",
+        "sqlite3",
+        "typing",
+        "utils",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji",
+        "utils.jsonio"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/owner2.py",
+      "imports": [
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/plans.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "utils.cv2",
+        "utils.plans"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/qr.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/reactionroles.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "discord.ext.commands",
+        "sqlite3",
+        "utils.db_paths",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/rules.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "json",
+        "utils.Tools",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/say.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "logging",
+        "utils.Tools",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/slots.py",
+      "imports": [
+        "PIL",
+        "asyncio",
+        "bisect",
+        "discord",
+        "discord.ext",
+        "os",
+        "random",
+        "utils.Tools",
+        "uuid"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/stats.py",
+      "imports": [
+        "aiosqlite",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "os",
+        "psutil",
+        "sys",
+        "time",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji",
+        "wavelink"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/status.py",
+      "imports": [
+        "PIL",
+        "aiohttp",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "os",
+        "utils.Tools",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/steal.py",
+      "imports": [
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "io",
+        "re",
+        "requests",
+        "utils.Tools"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/stickymessage.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "json",
+        "os",
+        "typing",
+        "utils.cache"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/ticket.py",
+      "imports": [
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "io",
+        "os",
+        "re",
+        "sqlite3",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/timer.py",
+      "imports": [
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "time",
+        "utils.Tools"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/tracking.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "utils.config",
+        "utils.cv2",
+        "utils.emoji",
+        "utils.http"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/translate.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "deep_translator",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils.cv2"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/vanityroles.py",
+      "imports": [
+        "aiohttp",
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "os",
+        "utils.Tools",
+        "utils.http"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/verification.py",
+      "imports": [
+        "PIL",
+        "aiosqlite",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "io",
+        "logging",
+        "random",
+        "string",
+        "typing",
+        "utils.Tools",
+        "utils.cache",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/voice.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "discord.ext.commands",
+        "discord.utils",
+        "os",
+        "typing",
+        "utils",
+        "utils.Tools",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/welcome.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "json",
+        "re",
+        "utils.Tools",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/commands/youtube.py",
+      "imports": [
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "re",
+        "urllib.parse",
+        "urllib.request"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/ai.py",
+      "imports": [
+        "discord",
+        "discord.ext"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/auto.py",
+      "imports": [
+        "core",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "discord.utils",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/autoreact.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "re",
+        "utils.cache"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/autorole.py",
+      "imports": [
+        "aiohttp",
+        "aiosqlite",
+        "asyncio",
+        "core",
+        "discord",
+        "discord.ext",
+        "logging",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/Errors.py",
+      "imports": [
+        "aiosqlite",
+        "core",
+        "discord",
+        "discord.ext",
+        "json",
+        "sys",
+        "traceback",
+        "utils.Tools",
+        "utils.cloudbreaker",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/greet2.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "json",
+        "re"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/mention.py",
+      "imports": [
+        "aiosqlite",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "utils",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/on_guild.py",
+      "imports": [
+        "core",
+        "discord.ext",
+        "time",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/react.py",
+      "imports": [
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/events/stickymessage.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "json",
+        "utils.Tools",
+        "utils.cache",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/ban.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/hide.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/kick.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/lock.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/message.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "collections",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "io",
+        "re",
+        "requests",
+        "time",
+        "typing",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/moderation.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "collections",
+        "core",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ext.commands",
+        "discord.ui",
+        "discord.utils",
+        "io",
+        "re",
+        "requests",
+        "sqlite3",
+        "time",
+        "typing",
+        "utils",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/role.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "datetime",
+        "discord",
+        "discord.ext",
+        "discord.ui",
+        "io",
+        "re",
+        "requests",
+        "time",
+        "typing",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/snipe.py",
+      "imports": [
+        "datetime",
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/timeout.py",
+      "imports": [
+        "datetime",
+        "discord",
+        "discord.ext",
+        "re",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/topcheck.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "utils.config",
+        "utils.emoji",
+        "utils.owner_bypass"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/unban.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.Tools",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/unhide.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/unlock.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/unmute.py",
+      "imports": [
+        "datetime",
+        "discord",
+        "discord.ext",
+        "utils.Tools",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/moderation/warn.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "utils.Tools",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/ai.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/antinuke.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/automod.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/birth.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/booster.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/counting.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/encryption.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/extra.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/fun.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/games.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/general.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/giveaway.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/ignore.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/inviteTracker.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/j2c.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/joindm.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/leveling.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/logging.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/mc.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/moderation.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/music.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/server.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/sticky.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/vanity.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/verify.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/voice.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/cogs/zyrox/welcome.py",
+      "imports": [
+        "discord",
+        "discord.ext",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/core/__init__.py",
+      "imports": [
+        "Cog",
+        "Context",
+        "zyrox"
+      ]
+    },
+    {
+      "path": "bot/core/Cog.py",
+      "imports": [
+        "__future__",
+        "discord.ext"
+      ]
+    },
+    {
+      "path": "bot/core/Context.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "functools",
+        "typing"
+      ]
+    },
+    {
+      "path": "bot/core/zyrox.py",
+      "imports": [
+        "Context",
+        "__future__",
+        "aiohttp",
+        "aiosqlite",
+        "asyncio",
+        "colorama",
+        "discord",
+        "discord.ext",
+        "games.wordle",
+        "importlib",
+        "inspect",
+        "json",
+        "os",
+        "traceback",
+        "typing",
+        "urllib.parse",
+        "utils.Tools",
+        "utils.access_control",
+        "utils.cache",
+        "utils.config",
+        "utils.owner_bypass"
+      ]
+    },
+    {
+      "path": "bot/games/__init__.py",
+      "imports": [
+        "__future__",
+        "battleship",
+        "chess_game",
+        "connect_four",
+        "country_guess",
+        "reaction_test",
+        "rps",
+        "tictactoe",
+        "twenty_48",
+        "typeracer",
+        "typing",
+        "wordle"
+      ]
+    },
+    {
+      "path": "bot/games/battleship.py",
+      "imports": [
+        "PIL",
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "io",
+        "pathlib",
+        "random",
+        "re",
+        "typing",
+        "typing_extensions",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/__init__.py",
+      "imports": [
+        "__future__",
+        "battleship_buttons",
+        "chess_buttons",
+        "connect_four_buttons",
+        "country_guess_buttons",
+        "lights_out",
+        "memory_game",
+        "number_slider",
+        "reaction_test_buttons",
+        "rps_buttons",
+        "tictactoe_buttons",
+        "twenty_48_buttons",
+        "wordle_buttons"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/battleship_buttons.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "battleship",
+        "discord",
+        "discord.ext",
+        "string",
+        "typing",
+        "utils",
+        "utils.emoji",
+        "wordle_buttons"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/chess_buttons.py",
+      "imports": [
+        "__future__",
+        "chess_game",
+        "discord",
+        "discord.ext",
+        "typing",
+        "utils",
+        "wordle_buttons"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/connect_four_buttons.py",
+      "imports": [
+        "__future__",
+        "connect_four",
+        "discord",
+        "discord.ext",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/country_guess_buttons.py",
+      "imports": [
+        "__future__",
+        "country_guess",
+        "discord",
+        "discord.ext",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/lights_out.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "number_slider",
+        "random",
+        "typing",
+        "typing_extensions",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/memory_game.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "random",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/number_slider.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "random",
+        "typing",
+        "typing_extensions",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/reaction_test_buttons.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "random",
+        "time",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/rps_buttons.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "random",
+        "rps",
+        "typing",
+        "utils",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/tictactoe_buttons.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "tictactoe",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/twenty_48_buttons.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "random",
+        "twenty_48",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/button_games/wordle_buttons.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "typing",
+        "utils",
+        "wordle"
+      ]
+    },
+    {
+      "path": "bot/games/chess_game.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "chess",
+        "discord",
+        "discord.ext",
+        "typing",
+        "utils",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/games/connect_four.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/country_guess.py",
+      "imports": [
+        "PIL",
+        "asyncio",
+        "difflib",
+        "discord",
+        "discord.ext",
+        "io",
+        "os",
+        "pathlib",
+        "random",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/reaction_test.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "random",
+        "time",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/rps.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "random",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/tictactoe.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "typing",
+        "utils",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/games/twenty_48.py",
+      "imports": [
+        "PIL",
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "io",
+        "itertools",
+        "os",
+        "pathlib",
+        "random",
+        "typing",
+        "typing_extensions",
+        "utils",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/games/typeracer.py",
+      "imports": [
+        "PIL",
+        "__future__",
+        "aiohttp",
+        "asyncio",
+        "datetime",
+        "difflib",
+        "discord",
+        "discord.ext",
+        "io",
+        "pathlib",
+        "random",
+        "textwrap",
+        "time",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/games/utils.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "functools",
+        "typing",
+        "typing_extensions",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/games/wordle.py",
+      "imports": [
+        "PIL",
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "io",
+        "pathlib",
+        "random",
+        "typing",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/tests/__init__.py",
+      "imports": []
+    },
+    {
+      "path": "bot/tests/test_access_control_regressions.py",
+      "imports": [
+        "asyncio",
+        "core.zyrox",
+        "discord",
+        "discord.ext",
+        "os",
+        "sys",
+        "types",
+        "unittest",
+        "unittest.mock",
+        "utils",
+        "utils.access_control"
+      ]
+    },
+    {
+      "path": "bot/tests/test_api_downtime.py",
+      "imports": [
+        "api.server",
+        "fastapi.testclient",
+        "os",
+        "sys",
+        "tempfile",
+        "unittest",
+        "unittest.mock",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/tests/test_api_guilds_regressions.py",
+      "imports": [
+        "aiosqlite",
+        "api",
+        "api.routes",
+        "collections",
+        "io",
+        "json",
+        "os",
+        "pathlib",
+        "sqlite3",
+        "sys",
+        "tempfile",
+        "unittest",
+        "utils",
+        "zipfile"
+      ]
+    },
+    {
+      "path": "bot/tests/test_cloudbreaker.py",
+      "imports": [
+        "asyncio",
+        "json",
+        "os",
+        "sys",
+        "tempfile",
+        "time",
+        "unittest",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/tests/test_console_only_regressions.py",
+      "imports": [
+        "logging",
+        "os",
+        "pathlib",
+        "re",
+        "sys",
+        "tempfile",
+        "unittest",
+        "unittest.mock",
+        "utils",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/tests/test_db_backup.py",
+      "imports": [
+        "asyncio",
+        "io",
+        "os",
+        "sqlite3",
+        "sys",
+        "tempfile",
+        "time",
+        "unittest",
+        "utils",
+        "zipfile"
+      ]
+    },
+    {
+      "path": "bot/tests/test_dbhealth.py",
+      "imports": [
+        "asyncio",
+        "json",
+        "os",
+        "shutil",
+        "sqlite3",
+        "sys",
+        "tempfile",
+        "time",
+        "unittest",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/tests/test_owner_bypass.py",
+      "imports": [
+        "asyncio",
+        "core.zyrox",
+        "discord",
+        "discord.ext",
+        "os",
+        "sys",
+        "types",
+        "unittest",
+        "utils",
+        "utils.owner_bypass"
+      ]
+    },
+    {
+      "path": "bot/tests/test_runtime_hardening.py",
+      "imports": [
+        "api.latency",
+        "api.routes",
+        "api.server",
+        "asyncio",
+        "fastapi.testclient",
+        "os",
+        "pathlib",
+        "sys",
+        "tempfile",
+        "unittest",
+        "unittest.mock",
+        "utils"
+      ]
+    },
+    {
+      "path": "bot/tests/test_say_regression.py",
+      "imports": [
+        "asyncio",
+        "cogs.commands.say",
+        "discord",
+        "os",
+        "sys",
+        "unittest",
+        "unittest.mock"
+      ]
+    },
+    {
+      "path": "bot/utils/__init__.py",
+      "imports": [
+        "Tools",
+        "config",
+        "paginator",
+        "paginators"
+      ]
+    },
+    {
+      "path": "bot/utils/access_control.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "logging",
+        "time",
+        "utils.config",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/utils/auto_setup.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "datetime",
+        "discord",
+        "json",
+        "os",
+        "sqlite3",
+        "typing",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/utils/automod_cache.py",
+      "imports": [
+        "aiosqlite",
+        "utils.cache"
+      ]
+    },
+    {
+      "path": "bot/utils/cache.py",
+      "imports": [
+        "asyncio",
+        "time"
+      ]
+    },
+    {
+      "path": "bot/utils/cloudbreaker.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "discord",
+        "discord.http",
+        "email.utils",
+        "json",
+        "os",
+        "time",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/utils/config.py",
+      "imports": [
+        "dotenv",
+        "os"
+      ]
+    },
+    {
+      "path": "bot/utils/cv2.py",
+      "imports": [
+        "discord",
+        "discord.ui"
+      ]
+    },
+    {
+      "path": "bot/utils/db_backup.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "datetime",
+        "discord",
+        "hashlib",
+        "io",
+        "json",
+        "os",
+        "re",
+        "shutil",
+        "sqlite3",
+        "sys",
+        "tempfile",
+        "time",
+        "typing",
+        "utils",
+        "utils.logging_setup",
+        "zipfile"
+      ]
+    },
+    {
+      "path": "bot/utils/db_paths.py",
+      "imports": [
+        "os"
+      ]
+    },
+    {
+      "path": "bot/utils/dbhealth.py",
+      "imports": [
+        "asyncio",
+        "datetime",
+        "json",
+        "os",
+        "shutil",
+        "sqlite3",
+        "sys",
+        "time",
+        "traceback",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/utils/dbpool.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "collections",
+        "threading"
+      ]
+    },
+    {
+      "path": "bot/utils/emoji.py",
+      "imports": []
+    },
+    {
+      "path": "bot/utils/guild_features.py",
+      "imports": [
+        "__future__",
+        "contextlib",
+        "os",
+        "sqlite3",
+        "typing"
+      ]
+    },
+    {
+      "path": "bot/utils/help.py",
+      "imports": [
+        "discord",
+        "discord.ui",
+        "utils.Tools",
+        "utils.cv2",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/utils/http.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "random",
+        "re",
+        "time",
+        "typing",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/utils/jsonio.py",
+      "imports": [
+        "json",
+        "os",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/utils/keepalive.py",
+      "imports": [
+        "asyncio",
+        "datetime",
+        "os",
+        "time",
+        "typing",
+        "utils.http",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/utils/logging_setup.py",
+      "imports": [
+        "__future__",
+        "colorama",
+        "datetime",
+        "logging",
+        "os",
+        "sys"
+      ]
+    },
+    {
+      "path": "bot/utils/owner_bypass.py",
+      "imports": [
+        "__future__",
+        "functools",
+        "inspect",
+        "typing",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/utils/paginator.py",
+      "imports": [
+        "__future__",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "discord.ext.commands",
+        "typing",
+        "utils.emoji"
+      ]
+    },
+    {
+      "path": "bot/utils/paginators.py",
+      "imports": [
+        "__future__",
+        "discord",
+        "discord.ext",
+        "discord.ext.commands",
+        "os",
+        "paginator",
+        "typing",
+        "utils.config"
+      ]
+    },
+    {
+      "path": "bot/utils/plans.py",
+      "imports": [
+        "__future__",
+        "aiosqlite",
+        "datetime"
+      ]
+    },
+    {
+      "path": "bot/utils/stats_config.py",
+      "imports": [
+        "__future__",
+        "contextlib",
+        "os",
+        "sqlite3",
+        "typing"
+      ]
+    },
+    {
+      "path": "bot/utils/sync_emojis.py",
+      "imports": [
+        "aiohttp",
+        "asyncio",
+        "base64",
+        "colorama",
+        "json",
+        "os",
+        "re",
+        "sys",
+        "utils.logging_setup"
+      ]
+    },
+    {
+      "path": "bot/utils/Tools.py",
+      "imports": [
+        "aiosqlite",
+        "asyncio",
+        "discord",
+        "discord.ext",
+        "os",
+        "sys",
+        "utils.cache",
+        "utils.emoji",
+        "utils.jsonio"
+      ]
+    },
+    {
+      "path": "bot/utils/tunnel.py",
+      "imports": [
+        "os",
+        "platform",
+        "pycloudflared",
+        "shutil",
+        "stat",
+        "subprocess",
+        "threading",
+        "time",
+        "urllib.request"
+      ]
+    }
+  ]
+}

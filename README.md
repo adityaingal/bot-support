@@ -9,13 +9,12 @@
 ╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝
 ```
 
-<h3>Support Web — a feature-rich Discord bot paired with a sleek Next.js dashboard</h3>
+<h3>Support Web — a feature-rich Discord bot with a FastAPI-served operator dashboard</h3>
 
 <a href="https://nexiohost.in"><img src="https://img.shields.io/badge/⭐%20PREMIUM%20HOSTING-NexioHost-FFD700?style=for-the-badge&labelColor=1a1a2e&color=FFD700&logoColor=FFD700"/></a>
 
 <p>
-  <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white"/></a>
-  <a href="https://nextjs.org"><img src="https://img.shields.io/badge/Next.js-14+-000000?style=for-the-badge&logo=nextdotjs&logoColor=white"/></a>
+  <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.11--3.13-3776AB?style=for-the-badge&logo=python&logoColor=white"/></a>
   <a href="https://fastapi.tiangolo.com"><img src="https://img.shields.io/badge/FastAPI-Backend-009688?style=for-the-badge&logo=fastapi&logoColor=white"/></a>
   <a href="https://discordpy.readthedocs.io"><img src="https://img.shields.io/badge/Discord.py-v2-5865F2?style=for-the-badge&logo=discord&logoColor=white"/></a>
 </p>
@@ -33,7 +32,7 @@
 
 ## ✦ Overview
 
-Support Web is a fully-featured Discord bot with a modern web dashboard for managing everything from antinuke to music. Built on `discord.py v2`, `FastAPI`, and `Next.js 14` with Tailwind CSS.
+Support Web is a feature-rich Discord bot with an operator dashboard for managing guild configuration. Built on `discord.py v2` and `FastAPI`; the dashboard is a same-origin static SPA served by the API.
 
 ```
 support-web/
@@ -42,17 +41,23 @@ support-web/
 │   ├── cogs/                  All bot features (commands, events, antinuke, automod…)
 │   ├── core/                  Bot client, context, cog base
 │   ├── utils/                 Shared utilities (emoji, tools, sync, cloudflare tunnel…)
-│   ├── games/                 Standalone game modules
 │   ├── assets/                Fonts, backgrounds, GIFs
 │   └── CodeX.py               Entry point
 │
-└── 🌐  dashboard/             Next.js frontend
-    ├── app/                   App Router pages & API routes
-    ├── components/            Reusable UI components
-    ├── hooks/                 Custom React hooks
-    ├── lib/                   API helpers & utilities
-    └── types/                 TypeScript type definitions
+├── 🌐  dashboard/             Static operator SPA served by FastAPI
+│   ├── index.html             Shell and login card
+│   └── assets/                styles.css, app.js
+│
+└── support-web/bot/           Stale duplicate — do not patch or deploy
 ```
+
+> **Working operator dashboard:** the FastAPI app now serves the browser SPA in
+> [`dashboard/`](dashboard/README.md) at `GET /dashboard`, with assets at
+> `/dashboard-assets`. It uses an operator API-key login (single operator, **not**
+> Discord OAuth) and calls the real `/api/v1` routes. Older Next.js/OAuth notes
+> further down are historical and describe a frontend that is **not** present
+> in this repository. Current docs: `REPAIR_REPORT.md`, `ARCHITECTURE.md`,
+> `DEPLOYMENT.md`, `CONFIGURATION.md`, `DATABASE.md`, `SECURITY.md`, `TESTING.md`, `API.md`.
 
 ---
 

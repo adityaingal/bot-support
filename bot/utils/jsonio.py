@@ -13,9 +13,13 @@
 import json
 import os
 
+from utils.logging_setup import get_logger
+
+_LOG = get_logger("jsonio")
+
 
 def _warn(message: str) -> None:
-    print(f"[jsonio] WARNING - {message}", flush=True)
+    _LOG.warning("[jsonio] %s", message)
 
 
 def _default(default):

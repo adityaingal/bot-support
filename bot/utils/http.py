@@ -14,10 +14,24 @@
 
 import asyncio
 import random
+import re
 import time
 from typing import List, Optional, Tuple
 
 import aiohttp
+
+from utils.logging_setup import get_logger
+
+_LOG = get_logger("http")
+_WEBHOOK_RE = re.compile(
+    r"https?://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/\S+",
+    re.IGNORECASE,
+)
+
+
+def _redact(text: object) -> str:
+    """Never let a webhook URL reach a console log line."""
+    return _WEBHOOK_RE.sub("[webhook-redacted]", str(text))
 
 CONNECT_TIMEOUT = 10
 TOTAL_TIMEOUT = 30
@@ -54,7 +68,7 @@ def log_discord_once(key: str, message: str, gap: float = _RATE_LIMIT_LOG_GAP) -
     now = time.time()
     if now - _last_discord_log.get(key, 0.0) >= gap:
         _last_discord_log[key] = now
-        print(f"[DiscordHTTP] {message}", flush=True)
+        _LOG.info("[DiscordHTTP] %s", _redact(message))
 
 
 class HTTPClient:
@@ -95,7 +109,7 @@ class HTTPClient:
         now = time.time()
         if now - self._last_rate_limit_log >= _RATE_LIMIT_LOG_GAP:
             self._last_rate_limit_log = now
-            print(f"[HTTP] {message}", flush=True)
+            _LOG.warning("[HTTP] %s", _redact(message))
 
     @staticmethod
     def _retry_after(response: aiohttp.ClientResponse) -> float:
@@ -158,14 +172,16 @@ class HTTPClient:
                 if attempt < attempts - 1:
                     await asyncio.sleep(min(2 ** attempt, 30) + random.uniform(0.2, 1.5))
                     continue
-                self._log_rate_limit(f"request timed out — {url}")
+                self._log_rate_limit(f"request timed out — {_redact(url)}")
                 return (None, "timeout", b"", int((time.perf_counter() - started) * 1000))
 
             except aiohttp.ClientError as exc:
                 if attempt < attempts - 1:
                     await asyncio.sleep(min(2 ** attempt, 30) + random.uniform(0.2, 1.5))
                     continue
-                self._log_rate_limit(f"connection failed ({type(exc).__name__}) — {url}")
+                self._log_rate_limit(
+                    f"connection failed ({type(exc).__name__}) — {_redact(url)}"
+                )
                 return (None, type(exc).__name__, b"", int((time.perf_counter() - started) * 1000))
 
         return (None, "retries_exhausted", b"", int((time.perf_counter() - started) * 1000))
@@ -180,14 +196,14 @@ class HTTPClient:
         """Close the shared session and every session registered by cogs."""
         if self._session is not None and not self._session.closed:
             await self._session.close()
-            print("[HTTP] Client session closed", flush=True)
+            _LOG.info("[HTTP] Client session closed")
         self._session = None
 
         for session in list(self._foreign):
             try:
                 if session is not None and not session.closed:
                     await session.close()
-                    print("[HTTP] Client session closed", flush=True)
+                    _LOG.info("[HTTP] Client session closed")
             except Exception:
                 pass
         self._foreign.clear()

@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -55,13 +56,32 @@ class ApiDuringDiscordDowntime(unittest.TestCase):
         self.assertNotIn("authorization", raw)
         self.assertNotIn("bot token", raw)
 
+    def test_public_netcheck_is_rejected_before_probing(self):
+        """The live netcheck can trip the REST breaker; it is operator-only."""
+        with patch.dict(os.environ, {"DASHBOARD_API_KEY": "unit-test-key"}):
+            resp = self.client.get("/api/status?netcheck=1")
+        self.assertEqual(resp.status_code, 401)
+        self.assertNotIn("netcheck", resp.json())
+
     def test_dashboard_served_while_banned(self):
         cloudbreaker.report_ban(3076)
         resp = self.client.get("/dashboard")
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("Discord Gateway", resp.text)
-        self.assertIn("cooldown_remaining_s", resp.text)
-        self.assertIn("EDGE_BLOCKED", resp.text)  # new state name in page JS
+        # The repo-root SPA is served from dashboard/index.html with real assets.
+        self.assertIn("Operator Dashboard", resp.text)
+        self.assertIn("/dashboard-assets/app.js", resp.text)
+        self.assertIn("auth-card", resp.text)
+        # The page stays live while Discord is edge-banned; the SPA reads the
+        # same honest status endpoint that reports the ban.
+        status = self.client.get("/api/status").json()
+        self.assertEqual(status["rest"]["state"], "EDGE_BLOCKED")
+
+    def test_dashboard_js_asset_reachable(self):
+        resp = self.client.get("/dashboard-assets/app.js")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("/api/status", resp.text)
+        self.assertIn("/api/v1/guilds/", resp.text)
+        self.assertIn("Authorization", resp.text)  # Bearer header is built in JS
 
     def test_status_ok_when_healthy(self):
         resp = self.client.get("/api/status")

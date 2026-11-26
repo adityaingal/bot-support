@@ -29,6 +29,9 @@ from typing import cast
 import asyncio
 from utils.Tools import *
 from utils.cv2 import CV2, build_container, CV2Embed
+from utils.logging_setup import get_logger
+
+_LOG = get_logger("music")
 track_histories = {}
 import base64
 import re
@@ -405,9 +408,10 @@ class Music(commands.Cog):
                 return wavelink.Pool.get_node()
             except wavelink.InvalidNodeException:
                 await asyncio.sleep(0.5)
-        print(
-            f"[Music] wait_for_node timed out after {timeout}s: {self.node_status_text()}",
-            flush=True,
+        _LOG.warning(
+            "[Music] wait_for_node timed out after %ss: %s",
+            timeout,
+            self.node_status_text(),
         )
         return None
 
@@ -432,7 +436,7 @@ class Music(commands.Cog):
                     pass
         self.client.lavalink_node = None
         self.client.loop.create_task(self.connect_nodes())
-        print("[Music] Lavalink node reload scheduled", flush=True)
+        _LOG.info("[Music] Lavalink node reload scheduled")
 
     async def clear_stuck_voice(self, guild: discord.Guild) -> None:
         """Remove a half-open voice client left behind by a failed join.
@@ -657,10 +661,12 @@ class Music(commands.Cog):
                 skip_reason = await self._preflight_ws(uri, pwd, user_id)
                 if skip_reason is not None:
                     notes.append(f"{host}: {skip_reason}")
-                    print(
-                        f"[Music] Lavalink candidate {i + 1}/{len(candidates)} "
-                        f"skipped ({uri}): preflight {skip_reason}",
-                        flush=True,
+                    _LOG.warning(
+                        "[Music] Lavalink candidate %s/%s skipped (%s): preflight %s",
+                        i + 1,
+                        len(candidates),
+                        uri,
+                        skip_reason,
                     )
                     continue
                 # retries=0: wavelink defaults to None (retry forever), which
@@ -680,10 +686,12 @@ class Music(commands.Cog):
                     )
                 except Exception as e:
                     notes.append(f"{host}: {type(e).__name__}")
-                    print(
-                        f"[Music] Lavalink candidate {i + 1}/{len(candidates)} "
-                        f"failed ({uri}): {type(e).__name__}: {e}",
-                        flush=True,
+                    _LOG.warning(
+                        "[Music] Lavalink candidate %s/%s failed (%s): %s",
+                        i + 1,
+                        len(candidates),
+                        uri,
+                        type(e).__name__,
                     )
                     continue
 
@@ -695,13 +703,14 @@ class Music(commands.Cog):
                     self.node_state = f"waiting for ready from {uri}"
                     if await self._await_node_ready(node, timeout=15.0):
                         self.node_state = f"connected to {uri}"
-                        print(f"[Music] Lavalink node connected: {uri}", flush=True)
+                        _LOG.info("[Music] Lavalink node connected: %s", uri)
                         return
                     notes.append(f"{host}: opened but never sent ready")
-                    print(
-                        f"[Music] Lavalink candidate {i + 1}/{len(candidates)} "
-                        f"opened but never sent ready ({uri}) - skipping",
-                        flush=True,
+                    _LOG.warning(
+                        "[Music] Lavalink candidate %s/%s opened but never sent ready (%s) - skipping",
+                        i + 1,
+                        len(candidates),
+                        uri,
                     )
                     try:
                         await node.close(eject=True)
@@ -711,16 +720,16 @@ class Music(commands.Cog):
                         self.client.lavalink_node = None
                     continue
                 notes.append(f"{host}: rejected by Pool.connect")
-                print(f"[Music] Lavalink node rejected: {uri}", flush=True)
+                _LOG.warning("[Music] Lavalink node rejected: %s", uri)
 
             detail = "; ".join(notes) or "no candidates evaluated"
             self.node_state = (
                 f"all {len(candidates)} failed ({detail}) - retrying in 30s"
             )
-            print(
-                f"[Music] All {len(candidates)} Lavalink candidates failed: "
-                f"{detail} - retrying in 30s",
-                flush=True,
+            _LOG.warning(
+                "[Music] All %s Lavalink candidates failed: %s - retrying in 30s",
+                len(candidates),
+                detail,
             )
             await asyncio.sleep(30)
 
@@ -739,21 +748,13 @@ class Music(commands.Cog):
                 if player.current:
                     await self.display_player_embed(player, player.current, player.ctx, autoplay=True)
                 else:
-                    await player.ctx.send(view=CV2("No suitable track found for autoplay."))
+                    # Automatic playback failures belong in the console.
+                    _LOG.warning("[Music] No suitable autoplay track found")
             else:
                 await player.disconnect()
-                support = Button(label='Support', style=discord.ButtonStyle.link, url='https://discord.gg/UVRWygSpJq')
-                vote = Button(label='Vote', style=discord.ButtonStyle.link, url='https://top.gg/bot//vote')
-                view = LayoutView(timeout=None)
-                container = build_container(
-                    TextDisplay("**Queue Ended**"),
-                    Separator(visible=True),
-                    TextDisplay("All tracks have been played, leaving the voice channel."),
-                    Separator(visible=True),
-                    ActionRow(support, vote),
-                )
-                view.add_item(container)
-                await player.ctx.send(view=view)
+                # Queue completion is an internal lifecycle event, not a
+                # user command. Report it on the console only.
+                _LOG.info("[Music] Queue ended; disconnected from voice")
         else:
             next_track = await player.queue.get_wait()
             await player.play(next_track)
@@ -1369,13 +1370,12 @@ class Music(commands.Cog):
     async def on_wavelink_node_ready(self, payload: wavelink.NodeReadyEventPayload):
         # Fires on the initial connect and on every reconnect, so "no audio"
         # can be diagnosed straight from the logs.
-        print(f"[Music] Lavalink node ready: {payload.node.uri}", flush=True)
+        _LOG.info("[Music] Lavalink node ready: %s", payload.node.uri)
 
     @commands.Cog.listener()
     async def on_wavelink_node_disconnected(self, payload: wavelink.NodeDisconnectedEventPayload):
         # Auto-reconnect is disabled (Node retries=0). Run `lr` to reconnect.
-        print(
-            f"[Music] Lavalink node disconnected: {payload.node.uri} "
-            f"(auto-reconnect off — use lr to reconnect)",
-            flush=True,
+        _LOG.warning(
+            "[Music] Lavalink node disconnected: %s (auto-reconnect off — use lr to reconnect)",
+            payload.node.uri,
         )

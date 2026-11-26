@@ -22,6 +22,46 @@ from utils.config import OWNER_IDS
 from utils import Paginator, DescriptionEmbedPaginator
 from utils.cv2 import CV2Embed, add_action_rows
 from utils.config import *
+from utils import guild_features
+from utils.logging_setup import get_logger
+
+_NP_LOG = get_logger("noprefix")
+
+
+def _np_target(client, preferred_guild_id=None):
+    """Resolve the configured no-prefix (guild, role).
+
+    The old code used a hardcoded guild/role from one operator's server, so
+    role updates silently failed everywhere else. Configuration is now stored
+    per guild by /featuresconfig (with a one-time legacy env import).
+    """
+    candidates = []
+    if preferred_guild_id:
+        candidates.append(guild_features.get(preferred_guild_id))
+    candidates.extend(guild_features.iter_configured())
+    for cfg in candidates:
+        if not cfg or not cfg.no_prefix_role_id:
+            continue
+        guild = client.get_guild(cfg.guild_id)
+        role = guild.get_role(cfg.no_prefix_role_id) if guild else None
+        if guild is not None and role is not None:
+            return guild, role
+    return None, None
+
+
+def _np_log_channel(client, preferred_guild_id=None):
+    """Resolve the configured no-prefix log channel, or None."""
+    candidates = []
+    if preferred_guild_id:
+        candidates.append(guild_features.get(preferred_guild_id))
+    candidates.extend(guild_features.iter_configured())
+    for cfg in candidates:
+        if not cfg or not cfg.no_prefix_log_channel_id:
+            continue
+        channel = client.get_channel(cfg.no_prefix_log_channel_id)
+        if channel is not None:
+            return channel
+    return None
 
 
 def load_owner_ids():
@@ -119,15 +159,17 @@ class TimeSelect(Select):
             else f"<t:{int(expiry_time.timestamp())}:f>"
         )
 
-        guild = interaction.client.get_guild(1401125905677553716)
-        if guild:
+        guild, role = _np_target(
+            interaction.client, getattr(interaction.guild, "id", None)
+        )
+        if guild and role:
             member = guild.get_member(self.user.id)
             if member:
-                role = guild.get_role(1401134167873290311)
-                if role:
-                    await member.add_roles(role, reason="No prefix added")
+                await member.add_roles(role, reason="No prefix added")
 
-        log_channel = interaction.client.get_channel(1396794297386532978)
+        log_channel = _np_log_channel(
+            interaction.client, getattr(interaction.guild, "id", None)
+        )
         if log_channel:
             embed = CV2Embed(
                 title="User Added to No Prefix",
@@ -139,7 +181,7 @@ class TimeSelect(Select):
                 if self.user.avatar
                 else self.user.default_avatar.url
             )
-            await log_channel.send("<#1396794297386532978>", view=embed)
+            await log_channel.send(view=embed)
 
         embed = CV2Embed(
             description=f"**Added Global No Prefix**:\n{ZHUMAN} User: **{self.user.mention}**\n{MENTION} User Mention: {self.user.mention}\n{ZYROXSYS} User ID: {self.user.id}\n\n__**Additional Info**__:\n{ZYROXHAMMER} Added By: **{self.author.display_name}**\n{TIME} Expiry Time: {expiry_text}\n{BOOST} Timestamp: {expiry_timestamp}",
@@ -234,34 +276,39 @@ class NoPrefix(commands.Cog):
                     _cache_invalidate("np", user_id)
                     user = self.client.get_user(user_id)
                     if user:
-                        log_channel = self.client.get_channel(1396794297386532978)
-                        if log_channel:
-                            embed_log = CV2Embed(
-                                title="No Prefix Expired",
-                                description=(
-                    f"**User**: [{user}](https://discord.com/users/{user.id})\n"
-                    f"**User Mention**: {user.mention}\n"
-                    f"**ID**: {user.id}\n\n"
-                    f"**Removed By**: **{BotName}**\n"
-                ),
-                                color=0xFF0000,
+                        # Log and role cleanup are per configured guild; the
+                        # old single hardcoded guild/channel broke everywhere
+                        # except the original operator's server.
+                        for cfg in guild_features.iter_configured():
+                            log_channel = (
+                                self.client.get_channel(cfg.no_prefix_log_channel_id)
+                                if cfg.no_prefix_log_channel_id else None
                             )
-                            embed_log.set_thumbnail(
-                                url=user.display_avatar.url
-                                if user.avatar
-                                else user.default_avatar.url
+                            if log_channel:
+                                embed_log = CV2Embed(
+                                    title="No Prefix Expired",
+                                    description=(
+                                        f"**User**: [{user}](https://discord.com/users/{user.id})\n"
+                                        f"**User Mention**: {user.mention}\n"
+                                        f"**ID**: {user.id}\n\n"
+                                        f"**Removed By**: **{BotName}**\n"
+                                    ),
+                                    color=0xFF0000,
+                                )
+                                embed_log.set_thumbnail(
+                                    url=user.display_avatar.url
+                                    if user.avatar else user.default_avatar.url
+                                )
+                                embed_log.set_footer(text="No Prefix Removal Log")
+                                await log_channel.send(view=embed_log)
+                            guild = self.client.get_guild(cfg.guild_id)
+                            role = (
+                                guild.get_role(cfg.no_prefix_role_id)
+                                if guild and cfg.no_prefix_role_id else None
                             )
-                            embed_log.set_footer(text="No Prefix Removal Log")
-                            await log_channel.send(
-                                "<#1396794297386532978>", view=embed_log
-                            )
-                        bot = self.client
-                        guild = bot.get_guild(1401125905677553716)
-                        if guild:
-                            member = guild.get_member(user.id)
-                            if member:
-                                role = guild.get_role(1401134167873290311)
-                                if role in member.roles:
+                            if guild and role:
+                                member = guild.get_member(user.id)
+                                if member and role in member.roles:
                                     await member.remove_roles(role)
 
                         embed = CV2Embed(
@@ -384,13 +431,11 @@ class NoPrefix(commands.Cog):
             await db.commit()
         _cache_invalidate("np", user.id)
 
-        guild = ctx.bot.get_guild(1401125905677553716)
-        if guild:
+        guild, role = _np_target(ctx.bot, getattr(ctx.guild, "id", None))
+        if guild and role:
             member = guild.get_member(user.id)
-            if member:
-                role = guild.get_role(1401134167873290311)
-                if role in member.roles:
-                    await member.remove_roles(role)
+            if member and role in member.roles:
+                await member.remove_roles(role)
 
         embed = CV2Embed(
             description=(
@@ -404,7 +449,7 @@ class NoPrefix(commands.Cog):
         embed.set_author(name="Removed No Prefix")
         await ctx.reply(view=embed)
 
-        log_channel = ctx.bot.get_channel(1396794297386532978)
+        log_channel = _np_log_channel(ctx.bot, getattr(ctx.guild, "id", None))
         if log_channel:
             embed_log = CV2Embed(
                 title="No Prefix Removed",
@@ -540,14 +585,11 @@ class NoPrefix(commands.Cog):
                         return
             if not await self.is_user_in_np(after.id):
                 await self.add_np(after, timedelta(days=60))
-                log_channel = self.client.get_channel(1406566123234787378)
-                embed = CV2Embed(
-                    title="Added No prefix due to Boosting Partner Server",
-                    description=f"**User**: **[{after}](https://discord.com/users/{after.id})** (ID: {after.id})\n**Server**: {after.guild.name}",
-                    color=0xFF0000,
+                # Boost detection is an internal lifecycle event: console only.
+                _NP_LOG.info(
+                    "[np] Added no-prefix for %s (%s) after boost in %s (%s)",
+                    after, after.id, after.guild.name, after.guild.id,
                 )
-                message = await log_channel.send(" ".join(f"<@{oid}>" for oid in OWNER_IDS), view=embed)
-                await message.publish()
 
         elif before.premium_since is not None and after.premium_since is None:
             await self.handle_boost_removal(after)
@@ -565,14 +607,10 @@ class NoPrefix(commands.Cog):
                     return
         if await self.is_user_in_np(user.id):
             await self.remove_np(user)
-            log_channel = self.client.get_channel(1406566257070964756)
-            embed = CV2Embed(
-                title="Removed No prefix due to Unboosting Partner Server",
-                description=f"**User**: **[{user}](https://discord.com/users/{user.id})** (ID: {user.id})\n**Server**: {user.guild.name}",
-                color=0xFF0000,
+            _NP_LOG.info(
+                "[np] Removed no-prefix for %s (%s) after unboost in %s (%s)",
+                user, user.id, user.guild.name, user.guild.id,
             )
-            message = await log_channel.send(" ".join(f"<@{oid}>" for oid in OWNER_IDS), view=embed)
-            await message.publish()
 
     async def add_np(self, user, duration):
         expiry_time = datetime.utcnow() + duration
@@ -596,13 +634,11 @@ class NoPrefix(commands.Cog):
         except discord.HTTPException:
             pass
 
-        guild = self.client.get_guild(1401125905677553716)
-        if guild:
+        guild, role = _np_target(self.client)
+        if guild and role:
             member = guild.get_member(user.id)
             if member is not None:
-                role = guild.get_role(1401134167873290311)
-                if role:
-                    await member.add_roles(role)
+                await member.add_roles(role)
 
     async def remove_np(self, user):
         async with aiosqlite.connect(self.db_path) as db:
@@ -630,13 +666,11 @@ class NoPrefix(commands.Cog):
         except discord.HTTPException:
             pass
 
-        guild = self.client.get_guild(1401125905677553716)
-        if guild:
+        guild, role = _np_target(self.client)
+        if guild and role:
             member = guild.get_member(user.id)
-            if member is not None:
-                role = guild.get_role(1401134167873290311)
-                if role and role in member.roles:
-                    await member.remove_roles(role)
+            if member is not None and role in member.roles:
+                await member.remove_roles(role)
 
     @_np.command(name="reset", help="Reset/clear all users from the no-prefix list")
     @commands.is_owner()
@@ -675,20 +709,18 @@ class NoPrefix(commands.Cog):
             _cache_invalidate("np")
 
             # Remove roles from all members in the main guild
-            guild = self.client.get_guild(1401125905677553716)
-            if guild:
-                role = guild.get_role(1401134167873290311)
-                if role:
-                    members_with_role = [
-                        member for member in guild.members if role in member.roles
-                    ]
-                    for member in members_with_role:
-                        try:
-                            await member.remove_roles(
-                                role, reason="Global no-prefix reset"
-                            )
-                        except discord.HTTPException:
-                            pass
+            guild, role = _np_target(self.client)
+            if guild and role:
+                members_with_role = [
+                    member for member in guild.members if role in member.roles
+                ]
+                for member in members_with_role:
+                    try:
+                        await member.remove_roles(
+                            role, reason="Global no-prefix reset"
+                        )
+                    except discord.HTTPException:
+                        pass
 
             # Send success message
             success_embed = CV2Embed(
@@ -699,7 +731,7 @@ class NoPrefix(commands.Cog):
             await interaction.response.edit_message(view=success_embed)
 
             # Log the action
-            log_channel = self.client.get_channel(1396794297386532978)
+            log_channel = _np_log_channel(self.client)
             if log_channel:
                 log_embed = CV2Embed(
                     title="No-Prefix List Reset",
@@ -707,7 +739,7 @@ class NoPrefix(commands.Cog):
                     color=0xFF0000,
                 )
                 log_embed.set_footer(text="No Prefix Reset Log")
-                await log_channel.send("<#1396794297386532978>", view=log_embed)
+                await log_channel.send(view=log_embed)
 
         async def no_callback(interaction):
             if interaction.user != ctx.author:

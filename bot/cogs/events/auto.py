@@ -25,26 +25,18 @@ class Autorole(Cog):
 
 
     @commands.Cog.listener(name="on_guild_join")
-    async def send_msg_to_adder(self, guild: discord.Guild):
-        async for entry in guild.audit_logs(limit=3):
-            if entry.action == discord.AuditLogAction.bot_add:
-                embed = discord.Embed(
-                   description=f"{ZMODULE} **Thanks for adding me.**\n\n{ARROWRED} My default prefix is `>`\n{ARROWRED}> Use the `>help` command to see a list of commands\n{ARROWRED} For detailed guides, FAQ and information, visit our **[Support Server](https://discord.gg/UVRWygSpJq)**",
-                    color=0xFF0000
-               )
-                embed.set_thumbnail(url=entry.user.avatar.url if entry.user.avatar else entry.user.default_avatar.url)
-                embed.set_author(name=f"{guild.name}", icon_url=guild.me.display_avatar.url)
-               
-                website_button = Button(label='Website', style=discord.ButtonStyle.link, url='https://.vercel.app')
-                support_button = Button(label='Support', style=discord.ButtonStyle.link, url='https://discord.gg/UVRWygSpJq')
-                vote_button = Button(label='Vote for Me', style=discord.ButtonStyle.link, url=f'https://top.gg/bot/{self.bot.user.id}/vote')
-                view = View()
-                view.add_item(support_button)
-                #view.add_item(website_button)
-                #view.add_item(vote_button)
-                if guild.icon:
-                    embed.set_author(name=guild.name, icon_url=guild.icon.url)
-                try:
-                    await entry.user.send(embed=embed, view=view)
-                except Exception as e:
-                    print(e)
+    async def log_guild_join(self, guild: discord.Guild):
+        """Console-only guild-join diagnostic.
+
+        The previous version fetched the audit log and DM'd whoever added the
+        bot a welcome embed (with a placeholder website URL). Automatic join
+        messages/DMs are not user commands, so this is logged instead.
+        """
+        from utils.logging_setup import get_logger
+
+        get_logger("autorole").info(
+            "[Autorole] Joined guild %s (%s) with %s members",
+            guild.name,
+            guild.id,
+            getattr(guild, "member_count", None),
+        )

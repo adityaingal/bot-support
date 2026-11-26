@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Support bot operator dashboard: live status and guild configuration over the real FastAPI endpoints.">
+  <title>Support · Operator Dashboard</title>
+  <link rel="stylesheet" href="/dashboard-assets/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">S</div>
+        <div>
+          <strong>SUPPORT</strong>
+          <span>operator console</span>
+        </div>
+      </div>
+
+      <nav class="side-nav">
+        <a href="#overview">Overview</a>
+        <a href="#guild-picker">Guild</a>
+        <a href="#panel-prefix">Prefix</a>
+        <a href="#panel-automod">Automod</a>
+        <a href="#panel-tickets">Tickets</a>
+        <a href="#panel-welcome">Welcome</a>
+        <a href="#panel-autoreact">Auto-react</a>
+        <a href="#panel-antinuke">Antinuke</a>
+        <a href="#panel-leveling">Leveling</a>
+        <a href="#panel-verification">Verification</a>
+        <a href="#panel-logging">Logging</a>
+        <a href="#admin-config">Admin config</a>
+        <a href="#api-status">API status</a>
+        <a href="#unavailable">Unavailable</a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button type="button" id="theme-toggle" class="btn ghost block" aria-pressed="false">Light mode</button>
+        <p class="micro">Theme is a local preference — no server call.</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1>Operator Dashboard</h1>
+          <p id="top-subtitle">Public status is live. Sign in with the operator API key to manage guild settings.</p>
+        </div>
+        <div class="topbar-actions">
+          <span id="auth-pill" class="pill warn">Locked</span>
+          <button type="button" id="logout-btn" class="btn ghost" hidden>Sign out</button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+      <section id="auth" class="card auth-card" aria-labelledby="auth-title">
+        <div class="auth-main">
+          <h2 id="auth-title">Operator access</h2>
+          <p class="muted">
+            Management panels call the protected <code>/api/v1</code> routes with
+            <code>Authorization: Bearer &lt;API key&gt;</code>. The key is entered here only — it is never
+            embedded in this page, its scripts, or the repository.
+          </p>
+          <form id="login-form" class="form-grid">
+            <label class="field wide">
+              <span>Dashboard API key</span>
+              <input id="api-key" type="password" autocomplete="current-password" placeholder="Paste DASHBOARD_API_KEY" required>
+            </label>
+            <label class="check wide">
+              <input id="remember-key" type="checkbox">
+              <span>Remember on this device (localStorage). Unchecked uses sessionStorage only.</span>
+            </label>
+            <div class="form-actions wide">
+              <button type="submit" class="btn primary">Unlock controls</button>
+              <button type="button" id="clear-key" class="btn ghost">Clear saved key</button>
+            </div>
+          </form>
+          <p id="auth-msg" class="msg" role="alert"></p>
+        </div>
+        <aside class="security-note">
+          <h3>Single-operator warning</h3>
+          <p>
+            This is a shared API-key login for <strong>one trusted operator</strong>. It is
+            <strong>not Discord OAuth</strong>: there is no per-user identity, no scopes, no audit of
+            who pressed a button, and no per-server permission check in the browser.
+          </p>
+          <p>
+            Anyone who reads the key can change every guild this bot can reach. Use a strong unique
+            key, keep this page on a trusted device, and clear the saved key when finished.
+          </p>
+          <p class="unavailable-inline"><strong>Discord OAuth sign-in — Unavailable</strong><br>No OAuth credentials are configured in this deployment.</p>
+        </aside>
+      </section>
+
+      <section id="overview" class="section" aria-labelledby="overview-title">
+        <div class="section-head">
+          <div>
+            <h2 id="overview-title">Overview</h2>
+            <p class="muted">Public service state refreshes every 5 seconds. Bot latency needs operator access.</p>
+          </div>
+          <button type="button" id="refresh-status" class="btn ghost">Refresh now</button>
+        </div>
+        <div class="overview-grid">
+          <article class="stat-card">
+            <h3>Web service</h3>
+            <span id="overview-web" class="badge warn">…</span>
+            <p class="muted" id="overview-updated">waiting for /api/status</p>
+          </article>
+          <article class="stat-card">
+            <h3>Discord gateway</h3>
+            <span id="overview-discord" class="badge warn">…</span>
+            <p class="muted" id="overview-phase">phase: —</p>
+          </article>
+          <article class="stat-card">
+            <h3>Guilds</h3>
+            <strong id="overview-guilds" class="stat-value">—</strong>
+            <p class="muted">only reported when the gateway is ready</p>
+          </article>
+          <article class="stat-card">
+            <h3>Users</h3>
+            <strong id="overview-users" class="stat-value">—</strong>
+            <p class="muted">sum of guild member counts</p>
+          </article>
+          <article class="stat-card">
+            <h3>Bot latency</h3>
+            <strong id="overview-latency" class="stat-value">—</strong>
+            <p class="muted" id="overview-latency-note">Sign in for /api/v1/bot/status</p>
+          </article>
+          <article class="stat-card">
+            <h3>Database</h3>
+            <span id="overview-db" class="badge warn">…</span>
+            <p class="muted" id="overview-db-detail">—</p>
+          </article>
+          <article class="stat-card">
+            <h3>Backup</h3>
+            <span id="overview-backup" class="badge warn">…</span>
+            <p class="muted" id="overview-backup-detail">—</p>
+          </article>
+          <article class="stat-card">
+            <h3>Lavalink</h3>
+            <span id="overview-lavalink" class="badge warn">…</span>
+            <p class="muted" id="overview-lavalink-detail">—</p>
+          </article>
+          <article class="stat-card wide-card">
+            <h3>REST / login probe</h3>
+            <p id="overview-next" class="muted">—</p>
+            <p id="overview-error" class="error-text">last error: none</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="guild-picker" class="section" aria-labelledby="guild-title">
+        <div class="card">
+          <div class="section-head compact">
+            <div>
+              <h2 id="guild-title">Guild selector</h2>
+              <p class="muted">Lists guilds from <code>GET /api/v1/guilds/</code>. Sign in to load it.</p>
+            </div>
+            <button type="button" id="refresh-guilds" class="btn ghost">Reload guilds</button>
+          </div>
+          <label class="field">
+            <span>Server</span>
+            <select id="guild-select">
+              <option value="">No guild loaded</option>
+            </select>
+          </label>
+          <p id="guild-empty" class="empty">No guilds are available. Sign in, then reload guilds — the bot may still be connecting or not invited to any server.</p>
+        </div>
+      </section>
+
+      <div id="guild-panels" class="panel-grid">
+        <section id="panel-prefix" class="card panel" aria-labelledby="prefix-title">
+          <div class="panel-head">
+            <div><h3 id="prefix-title">Command prefix</h3><p class="muted">GET / POST <code>/{id}/prefix</code></p></div>
+            <span class="badge muted-badge" data-state-for="prefix">Idle</span>
+          </div>
+          <form id="prefix-form" class="form-grid">
+            <label class="field wide"><span>Prefix (1–10 characters)</span><input id="prefix-input" maxlength="10" required placeholder=">"></label>
+            <div class="form-actions wide"><button type="submit" class="btn primary">Save prefix</button></div>
+          </form>
+          <p class="msg" data-msg="prefix"></p>
+        </section>
+
+        <section id="panel-automod" class="card panel" aria-labelledby="automod-title">
+          <div class="panel-head">
+            <div><h3 id="automod-title">Automod</h3><p class="muted">GET / PATCH <code>/{id}/automod</code></p></div>
+            <span class="badge muted-badge" data-state-for="automod">Idle</span>
+          </div>
+          <form id="automod-form" class="form-grid">
+            <label class="check"><input id="automod-enabled" type="checkbox"><span>Automod enabled</span></label>
+            <label class="field"><span>Log channel ID</span><input id="automod-log" inputmode="numeric" placeholder="optional"></label>
+            <label class="field"><span>Ignored role IDs (CSV)</span><input id="automod-roles" placeholder="123, 456"></label>
+            <label class="field"><span>Ignored channel IDs (CSV)</span><input id="automod-channels" placeholder="123, 456"></label>
+            <label class="field wide"><span>Punishments (JSON object: event → punishment)</span><textarea id="automod-punishments" rows="4" placeholder='{"spam": "mute"}'></textarea></label>
+            <div class="form-actions wide"><button type="submit" class="btn primary">Save automod</button></div>
+          </form>
+          <p class="msg" data-msg="automod"></p>
+        </section>
+
+        <section id="panel-tickets" class="card panel" aria-labelledby="tickets-title">
+          <div class="panel-head">
+            <div><h3 id="tickets-title">Tickets</h3><p class="muted">GET / PATCH <code>/{id}/tickets</code></p></div>
+            <span class="badge muted-badge" data-state-for="tickets">Idle</span>
+          </div>
+          <form id="tickets-form" class="form-grid">
+            <label class="field"><span>Panel channel ID</span><input id="tickets-panel-channel" inputmode="numeric"></label>
+            <label class="field"><span>Logging channel ID</span><input id="tickets-log-channel" inputmode="numeric"></label>
+            <label class="field"><span>Closed category ID</span><input id="tickets-closed-category" inputmode="numeric"></label>
+            <label class="field"><span>Panel type</span><select id="tickets-panel-type"><option value="button">button</option><option value="dropdown">dropdown</option></select></label>
+            <label class="field"><span>Embed title</span><input id="tickets-title-input"></label>
+            <label class="field"><span>Embed colour (hex)</span><input id="tickets-color" placeholder="#5865f2"></label>
+            <label class="field wide"><span>Embed description</span><textarea id="tickets-description" rows="2"></textarea></label>
+            <label class="field"><span>Embed image URL</span><input id="tickets-image" type="url"></label>
+            <label class="field"><span>Embed thumbnail URL</span><input id="tickets-thumbnail" type="url"></label>
+            <label class="field wide"><span>Staff role IDs (CSV)</span><input id="tickets-staff-roles" placeholder="123, 456"></label>
+            <label class="field wide"><span>Categories (JSON array)</span><textarea id="tickets-categories" rows="4" placeholder='[{"name":"Support","emoji":"🎫","staff_roles":[123],"button_style":2,"discord_category_id":456}]'></textarea></label>
+            <div class="form-actions wide"><button type="submit" class="btn primary">Save tickets</button></div>
+          </form>
+          <p class="msg" data-msg="tickets"></p>
+        </section>
+
+        <section id="panel-welcome" class="card panel" aria-labelledby="welcome-title">
+          <div class="panel-head">
+            <div><h3 id="welcome-title">Welcome</h3><p class="muted">GET / PATCH / DELETE <code>/{id}/welcome</code></p></div>
+            <span class="badge muted-badge" data-state-for="welcome">Idle</span>
+          </div>
+          <form id="welcome-form" class="form-grid">
+            <label class="field"><span>Welcome type</span><select id="welcome-type"><option value="simple">simple</option><option value="embed">embed</option><option value="dm">dm</option></select></label>
+            <label class="field"><span>Channel ID</span><input id="welcome-channel" inputmode="numeric"></label>
+            <label class="field"><span>Auto-delete after (seconds)</span><input id="welcome-delete" type="number" min="0" step="1"></label>
+            <label class="field wide"><span>Message</span><textarea id="welcome-message" rows="2" placeholder="Welcome {member} to {server}!"></textarea></label>
+            <label class="field wide"><span>Embed data (JSON object, optional)</span><textarea id="welcome-embed" rows="3" placeholder='{"title":"Welcome","description":"..."}'></textarea></label>
+            <div class="form-actions wide">
+              <button type="submit" class="btn primary">Save welcome</button>
+              <button type="button" id="welcome-delete-btn" class="btn danger">Delete config</button>
+            </div>
+          </form>
+          <p class="msg" data-msg="welcome"></p>
+        </section>
+
+        <section id="panel-autoreact" class="card panel" aria-labelledby="autoreact-title">
+          <div class="panel-head">
+            <div><h3 id="autoreact-title">Auto-react</h3><p class="muted">GET / PATCH <code>/{id}/autoreact</code></p></div>
+            <span class="badge muted-badge" data-state-for="autoreact">Idle</span>
+          </div>
+          <form id="autoreact-form" class="form-grid">
+            <label class="field wide"><span>Triggers (JSON array of {"trigger": text, "emojis": string})</span><textarea id="autoreact-triggers" rows="5" placeholder='[{"trigger":"hello","emojis":"👋"}]'></textarea></label>
+            <p class="micro wide">Saving replaces the full trigger list. An empty array clears all triggers for this guild.</p>
+            <div class="form-actions wide"><button type="submit" class="btn primary">Save triggers</button></div>
+          </form>
+          <p class="msg" data-msg="autoreact"></p>
+        </section>
+
+        <section id="panel-antinuke" class="card panel" aria-labelledby="antinuke-title">
+          <div class="panel-head">
+            <div><h3 id="antinuke-title">Antinuke</h3><p class="muted">GET / PATCH <code>/{id}/antinuke</code></p></div>
+            <span class="badge muted-badge" data-state-for="antinuke">Idle</span>
+          </div>
+          <form id="antinuke-form" class="form-grid">
+            <label class="check"><input id="antinuke-enabled" type="checkbox"><span>Antinuke enabled</span></label>
+            <label class="field"><span>Add whitelisted user ID</span><input id="antinuke-add" inputmode="numeric" placeholder="optional"></label>
+            <label class="field"><span>Remove whitelisted user ID</span><input id="antinuke-remove" inputmode="numeric" placeholder="optional"></label>
+            <div class="wide"><span class="field-label">Whitelisted users (read-only)</span><p id="antinuke-whitelist" class="readout">—</p></div>
+            <div class="form-actions wide"><button type="submit" class="btn primary">Save antinuke</button></div>
+          </form>
+          <p class="msg" data-msg="antinuke"></p>
+        </section>
+
+        <section id="panel-leveling" class="card panel" aria-labelledby="leveling-title">
+          <div class="panel-head">
+            <div><h3 id="leveling-title">Leveling</h3><p class="muted">GET / PATCH <code>/{id}/leveling</code></p></div>
+            <span class="badge muted-badge" data-state-for="leveling">Idle</span>
+          </div>
+          <form id="leveling-form" class="form-grid">
+            <label class="check"><input id="leveling-enabled" type="checkbox"><span>Leveling enabled</span></label>
+            <label class="field"><span>XP per message</span><input id="leveling-xp" type="number" min="0" step="1"></label>
+            <label class="field"><span>Cooldown (seconds)</span><input id="leveling-cooldown" type="number" min="0" step="1"></label>
+            <label class="field"><span>Level-up channel ID</span><input id="leveling-channel" inputmode="numeric"></label>
+            <label class="field"><span>Embed colour (hex)</span><input id="leveling-color" placeholder="#000000"></label>
+            <div class="form-actions wide"><button type="submit" class="btn primary">Save leveling</button></div>
+          </form>
+          <p class="msg" data-msg="leveling"></p>
+        </section>
+
+        <section id="panel-verification" class="card panel" aria-labelledby="verification-title">
+          <div class="panel-head">
+            <div><h3 id="verification-title">Verification</h3><p class="muted">GET / PATCH <code>/{id}/verification</code></p></div>
+            <span class="badge muted-badge" data-state-for="verification">Idle</span>
+          </div>
+          <form id="verification-form" class="form-grid">
+            <label class="check"><input id="verification-enabled" type="checkbox"><span>Verification enabled</span></label>
+            <label class="field"><span>Method</span><select id="verification-method"><option value="both">both</option><option value="button">button</option><option value="captcha">captcha</option><option value="math">math</option></select></label>
+            <label class="field"><span>Verification channel ID</span><input id="verification-channel" inputmode="numeric"></label>
+            <label class="field"><span>Verified role ID</span><input id="verification-role" inputmode="numeric"></label>
+            <label class="field"><span>Log channel ID</span><input id="verification-log" inputmode="numeric"></label>
+            <div class="form-actions wide"><button type="submit" class="btn primary">Save verification</button></div>
+          </form>
+          <p class="msg" data-msg="verification"></p>
+        </section>
+
+        <section id="panel-logging" class="card panel" aria-labelledby="logging-title">
+          <div class="panel-head">
+            <div><h3 id="logging-title">Logging</h3><p class="muted">GET / PATCH <code>/{id}/logging</code></p></div>
+            <span class="badge muted-badge" data-state-for="logging">Idle</span>
+          </div>
+          <form id="logging-form" class="form-grid">
+            <label class="field wide"><span>Event toggles (JSON object: event → true/false)</span><textarea id="logging-enabled" rows="4" placeholder='{"message_delete": true}'></textarea></label>
+            <label class="field wide"><span>Log channels (JSON object: event → channel ID)</span><textarea id="logging-channels" rows="4" placeholder='{"message_delete": 123456789}'></textarea></label>
+            <div class="wide"><span class="field-label">Ignored filters (read-only — no safe PATCH endpoint)</span><p id="logging-ignored" class="readout">—</p></div>
+            <div class="form-actions wide"><button type="submit" class="btn primary">Save logging</button></div>
+          </form>
+          <p class="msg" data-msg="logging"></p>
+        </section>
+      </div>
+
+      <section id="admin-config" class="section" aria-labelledby="admin-title">
+        <div class="card panel">
+          <div class="panel-head">
+            <div><h2 id="admin-title">Admin configuration</h2><p class="muted">GET / PATCH <code>/api/v1/admin/config</code></p></div>
+            <span class="badge muted-badge" data-state-for="admin">Idle</span>
+          </div>
+          <form id="admin-form" class="form-grid">
+            <label class="check"><input id="admin-maintenance" type="checkbox"><span>Maintenance mode</span></label>
+            <label class="field"><span>Global notification</span><input id="admin-notification" placeholder="optional message"></label>
+            <label class="field"><span>Admin IDs (CSV, UI preference)</span><input id="admin-ids" placeholder="123, 456"></label>
+            <p class="micro wide">All changes require the shared operator API key. Admin IDs are a display preference only; there is no per-user identity in this API.</p>
+            <div class="form-actions wide"><button type="submit" class="btn primary">Save admin config</button></div>
+          </form>
+          <p class="msg" data-msg="admin"></p>
+        </div>
+      </section>
+
+      <section id="api-status" class="section" aria-labelledby="status-title">
+        <div class="card">
+          <div class="section-head compact">
+            <div>
+              <h2 id="status-title">API status</h2>
+              <p class="muted">Raw, public <code>GET /api/status</code> payload. Netcheck is cached for 5 minutes.</p>
+            </div>
+            <div class="form-actions">
+              <button type="button" id="status-refresh" class="btn ghost">Refresh</button>
+              <button type="button" id="status-netcheck" class="btn ghost">Run netcheck</button>
+            </div>
+          </div>
+          <pre id="status-json" class="json-readout">Loading /api/status…</pre>
+          <p id="status-msg" class="msg"></p>
+        </div>
+      </section>
+
+      <section id="unavailable" class="section" aria-labelledby="unavailable-title">
+        <div class="section-head"><h2 id="unavailable-title">Not available in this deployment</h2></div>
+        <div class="unavailable-grid">
+          <article class="card unavailable"><h3>Music playback controls</h3><span class="badge unavailable-badge">Unavailable</span><p>Only read-only Lavalink node status is exposed. No play/pause/queue endpoint exists, so no control is shown.</p></article>
+          <article class="card unavailable"><h3>Moderation actions</h3><span class="badge unavailable-badge">Unavailable</span><p>Ban, kick, mute and purge have no safe REST endpoint here. Use in-Discord commands instead.</p></article>
+          <article class="card unavailable"><h3>Backup / restore actions</h3><span class="badge unavailable-badge">Unavailable</span><p>Backup state is shown in Overview only. There is no endpoint to trigger a backup or restore from this page.</p></article>
+          <article class="card unavailable"><h3>Discord OAuth sign-in</h3><span class="badge unavailable-badge">Unavailable</span><p>No OAuth credentials are present in the repository. Operator API-key login is the only auth path implemented.</p></article>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>Support operator dashboard · served by the FastAPI app at <code>/dashboard</code></span>
+        <span>API-key access is single-operator and is not a substitute for OAuth.</span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="/dashboard-assets/app.js" defer></script>
+</body>
+</html>

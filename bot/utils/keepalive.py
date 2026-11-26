@@ -20,6 +20,9 @@ import time
 from typing import Optional
 
 from utils.http import http_client
+from utils.logging_setup import get_logger
+
+_LOG = get_logger("keepalive")
 
 def _resolve_keepalive_url() -> str:
     render_url = (os.getenv("RENDER_EXTERNAL_URL") or "").strip()
@@ -80,7 +83,11 @@ def _stamp() -> str:
 
 
 def _log(ok: bool, message: str) -> None:
-    print(f"[{_stamp()}] {'✓' if ok else '✖'} KeepAlive: {message}", flush=True)
+    # The shared formatter already supplies a timestamp and coloured level.
+    if ok:
+        _LOG.info("KeepAlive: %s", message)
+    else:
+        _LOG.warning("KeepAlive: %s", message)
 
 
 async def check_once() -> str:

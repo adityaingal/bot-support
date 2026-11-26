@@ -28,11 +28,15 @@ below (edit that set to extend the policy).
 
 from __future__ import annotations
 
+import logging
+
 import discord
 from discord.ext import commands
 
 from utils.config import OWNER_IDS
 from utils.emoji import DENIED
+
+_log = logging.getLogger(__name__)
 
 # Qualified names of config/toggle commands that require access but do not
 # declare has_permissions(...). Keep in sync when adding new setup commands.
@@ -105,17 +109,41 @@ def _is_help_probe(ctx: commands.Context) -> bool:
     return invoked in {"help", "h"}
 
 
-def _permission_requirements(cmd) -> dict | None:
-    """Return the has_permissions(...) dict captured by a command's checks."""
-    for check in getattr(cmd, "checks", ()):  # empty for groups without checks
-        for cell in getattr(check, "__closure__", None) or ():
+def _bool_dict_in_closure(func) -> dict | None:
+    """Return a non-empty bool-valued dict captured by ``func``, if any."""
+    for cell in getattr(func, "__closure__", None) or ():
+        try:
             value = cell.cell_contents
-            if (
-                isinstance(value, dict)
-                and value
-                and all(isinstance(flag, bool) for flag in value.values())
-            ):
-                return value
+        except ValueError:
+            # Empty cell (deleted local): no metadata to recover.
+            continue
+        if (
+            isinstance(value, dict)
+            and value
+            and all(isinstance(flag, bool) for flag in value.values())
+        ):
+            return value
+    return None
+
+
+def _permission_requirements(cmd) -> dict | None:
+    """Return the has_permissions(...) dict captured by a command's checks.
+
+    Both ``owner_bypass`` and discord.py's own ``commands.check()`` hide the
+    original predicate behind an async wrapper and keep it in ``__wrapped__``.
+    Walk that chain (with a cycle guard) so the permission declaration stays
+    discoverable; direct closures are checked first, so plain checks behave
+    exactly as before.
+    """
+    for check in getattr(cmd, "checks", None) or ():  # empty for bare groups
+        seen: set[int] = set()
+        current = check
+        while current is not None and id(current) not in seen:
+            seen.add(id(current))
+            found = _bool_dict_in_closure(current)
+            if found is not None:
+                return found
+            current = getattr(current, "__wrapped__", None)
     return None
 
 
@@ -186,5 +214,93 @@ async def check_command_access(ctx: commands.Context) -> bool:
         ctx,
         f"{author.mention} **Administrator or the server owner** is required "
         f"to use `{ctx.command.qualified_name}`.",
+    )
+    return False
+
+
+def _interaction_command_name(interaction) -> str:
+    """Name used for both EXTRA_PRIVILEGED lookups and the denial embed."""
+    cmd = getattr(interaction, "command", None)
+    return (
+        getattr(cmd, "qualified_name", None)
+        or getattr(cmd, "name", None)
+        or "this command"
+    )
+
+
+async def _deny_interaction(interaction, description: str) -> None:
+    # Mark first: an error handler or a repeated call must not answer twice.
+    interaction._access_denied_replied = True
+    embed = discord.Embed(
+        title=f"{DENIED} Access Denied",
+        description=description,
+        color=0x000000,
+    )
+    user = getattr(interaction, "user", None)
+    if user is not None:
+        avatar = getattr(user, "avatar", None) or getattr(user, "default_avatar", None)
+        embed.set_footer(
+            text=f"“{_interaction_command_name(interaction)}” requested by {user}",
+            icon_url=getattr(avatar, "url", None),
+        )
+    try:
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+    except (discord.HTTPException, discord.InteractionResponded):
+        # Already acknowledged, or Discord rejected the response. Log the
+        # exception (never print tokens/secrets) instead of hiding the failure.
+        _log.warning("Could not send interaction access denial", exc_info=True)
+
+
+async def check_interaction_access(interaction) -> bool:
+    """Application-command counterpart of :func:`check_command_access`.
+
+    Uses interaction-only data (``user``, ``guild``, ``permissions`` and the
+    invoked ``command``) and answers denials with a single ephemeral response.
+    The policy is identical: developer, guild owner and Administrator pass;
+    other members only reach commands with no privileged requirement.
+    """
+    actor = getattr(interaction, "user", None)
+    if is_bot_dev(actor):
+        return True
+
+    cmd = getattr(interaction, "command", None)
+    requirements = None
+    current = cmd
+    seen: set[int] = set()
+    while current is not None and requirements is None and id(current) not in seen:
+        seen.add(id(current))
+        requirements = _permission_requirements(current)
+        current = getattr(current, "parent", None)
+
+    name = _interaction_command_name(interaction)
+    privileged = (
+        (requirements is not None and not requirements.get("administrator"))
+        or name in EXTRA_PRIVILEGED
+    )
+    if not privileged:
+        return True
+
+    guild = getattr(interaction, "guild", None)
+    if guild is None:
+        await _deny_interaction(
+            interaction,
+            "**This is a server command** — it can only be used inside a server.",
+        )
+        return False
+
+    if getattr(guild, "owner_id", None) == getattr(actor, "id", None):
+        return True
+
+    permissions = getattr(interaction, "permissions", None)
+    if permissions is None:
+        permissions = getattr(actor, "guild_permissions", None)
+    if permissions is not None and getattr(permissions, "administrator", False):
+        return True
+
+    mention = getattr(actor, "mention", None) or f"<@{getattr(actor, 'id', '')}>"
+    await _deny_interaction(
+        interaction,
+        f"{mention} **Administrator or the server owner** is required "
+        f"to use `{name}`.",
     )
     return False

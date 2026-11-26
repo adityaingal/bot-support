@@ -23,6 +23,8 @@ import random
 import socket
 import time
 
+from utils.logging_setup import configure_console_logging, get_logger
+
 # Logging must never be able to crash the process. Render logs are UTF-8, but
 # a redirected/CI stdout can fall back to a legacy codec that cannot encode the
 # symbols used in the log messages below.
@@ -33,41 +35,19 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 
-# --- Structured logging (Render captures stdout/stderr) ---
-def _emit(text: str) -> None:
-    try:
-        print(text, flush=True)
-    except Exception:
-        try:
-            sys.stdout.write(text.encode("ascii", "replace").decode("ascii") + "\n")
-            sys.stdout.flush()
-        except Exception:
-            pass
+# --- Structured console logging (Render captures stdout/stderr) ---
+# All internal diagnostics are console-only.  Nothing here may send a
+# message to Discord.  Configure after dotenv so SUPPORT_LOG_LEVEL works.
+from dotenv import load_dotenv
 
-
-def log_info(message: str) -> None:
-    _emit(f"INFO  - {message}")
-
-
-def log_warning(message: str) -> None:
-    _emit(f"WARNING - {message}")
-
-
-def log_error(message: str) -> None:
-    _emit(f"ERROR - {message}")
-
-
-def _startup_banner() -> None:
-    _emit("=" * 40)
-    _emit("SUPPORT BOT")
-    _emit("=" * 40)
+load_dotenv()
+_LOG = configure_console_logging()
+log_info = _LOG.info
+log_warning = _LOG.warning
+log_error = _LOG.error
 
 
 # --- Environment + TOKEN validation (fail fast, before anything else starts) ---
-from dotenv import load_dotenv
-load_dotenv()
-
-_startup_banner()
 log_info("Starting Support...")
 
 if not (os.getenv("TOKEN") or "").strip():
@@ -222,6 +202,8 @@ from utils.sync_emojis import run_sync
 from utils import keepalive
 from utils import db_backup
 from utils import auto_setup
+from utils import stats_config
+from utils import guild_features
 from utils.http import http_client, describe_http_failure, log_discord_once
 from utils import cloudbreaker
 from utils import dbhealth
@@ -266,10 +248,10 @@ DISCORD_PROXY = (os.getenv("DISCORD_PROXY") or "").strip() or None
 log_info("Loading configuration... done")
 
 # --- Configuration ---
-# IMPORTANT: Replace these with your actual channel IDs.
-SERVER_COUNT_CHANNEL_ID = 1419729255977189467  # Replace with your server count channel ID
-USER_COUNT_CHANNEL_ID = 1419729283861184632    # Replace with your user count channel ID
-LOG_CHANNEL_ID = 1396794297386532978 # Replace with the channel ID for join/leave logs
+# Statistics/log channels are configured per guild via `/statsconfig set`
+# (see utils/stats_config.py).  The old global hardcoded IDs were removed:
+# they silently no-op in every other guild and leaked one operator's layout
+# into the source tree.
 
 # Bounded startup retries for *recoverable* failures only (network/DNS/rate
 # limit). Fatal errors (bad token, missing intents, failed cog load) exit
@@ -372,28 +354,137 @@ _stats_task = None
 _sync_task = None
 _emoji_task = None
 
+
+# --- Per-guild statistics configuration ------------------------------------
+# Replaces the removed global channel-ID constants. All output stays in the
+# invoking channel; no automatic announcements are sent anywhere.
+@client.hybrid_group(
+    name="statsconfig",
+    help="Configure this guild's server/user count channels.",
+)
+@commands.has_permissions(administrator=True)
+@commands.guild_only()
+async def statsconfig(ctx: commands.Context):
+    if ctx.invoked_subcommand is None:
+        cfg = stats_config.get(ctx.guild.id)
+        summary = (
+            f"Server count: {f'<#{cfg.server_count_channel_id}>' if cfg and cfg.server_count_channel_id else 'not set'}\n"
+            f"User count: {f'<#{cfg.user_count_channel_id}>' if cfg and cfg.user_count_channel_id else 'not set'}\n"
+            f"Join/leave log: {f'<#{cfg.log_channel_id}>' if cfg and cfg.log_channel_id else 'not set'}"
+        )
+        embed = discord.Embed(
+            title="Statistics configuration", description=summary, color=0x5865F2
+        )
+        await ctx.send(embed=embed)
+
+
+@statsconfig.command(name="set", help="Set or clear the configured channels.")
+async def statsconfig_set(
+    ctx: commands.Context,
+    server_channel: discord.TextChannel | None = None,
+    user_channel: discord.TextChannel | None = None,
+    log_channel: discord.TextChannel | None = None,
+):
+    stats_config.set_channels(
+        ctx.guild.id,
+        server_count_channel_id=server_channel.id if server_channel else None,
+        user_count_channel_id=user_channel.id if user_channel else None,
+        log_channel_id=log_channel.id if log_channel else None,
+    )
+    log_info(f"Stats channels updated for guild {ctx.guild.id}")
+    embed = discord.Embed(
+        description=(
+            "Statistics channels saved. Omitted channels were cleared. "
+            "Use `/statsconfig` to view the current values."
+        ),
+        color=0x57F287,
+    )
+    await ctx.send(embed=embed)
+
+
+# --- Per-guild feature channels/roles ---------------------------------------
+@client.hybrid_group(
+    name="featuresconfig",
+    help="Configure this guild's no-prefix and bug-report destinations.",
+)
+@commands.has_permissions(administrator=True)
+@commands.guild_only()
+async def featuresconfig(ctx: commands.Context):
+    if ctx.invoked_subcommand is None:
+        cfg = guild_features.get(ctx.guild.id)
+        summary = (
+            f"No-prefix role: {f'<@&{cfg.no_prefix_role_id}>' if cfg and cfg.no_prefix_role_id else 'not set'}\n"
+            f"No-prefix log: {f'<#{cfg.no_prefix_log_channel_id}>' if cfg and cfg.no_prefix_log_channel_id else 'not set'}\n"
+            f"Bug reports: {f'<#{cfg.bug_report_channel_id}>' if cfg and cfg.bug_report_channel_id else 'not set'}"
+        )
+        await ctx.send(embed=discord.Embed(
+            title="Feature configuration", description=summary, color=0x5865F2
+        ))
+
+
+@featuresconfig.command(name="set", help="Set or clear feature destinations.")
+async def featuresconfig_set(
+    ctx: commands.Context,
+    no_prefix_role: discord.Role | None = None,
+    no_prefix_log: discord.TextChannel | None = None,
+    bug_reports: discord.TextChannel | None = None,
+):
+    guild_features.set_features(
+        ctx.guild.id,
+        no_prefix_role_id=no_prefix_role.id if no_prefix_role else None,
+        no_prefix_log_channel_id=no_prefix_log.id if no_prefix_log else None,
+        bug_report_channel_id=bug_reports.id if bug_reports else None,
+    )
+    log_info(f"Feature channels updated for guild {ctx.guild.id}")
+    await ctx.send(embed=discord.Embed(
+        description=(
+            "Feature destinations saved. Omitted values were cleared. "
+            "Use `/featuresconfig` to view them."
+        ),
+        color=0x57F287,
+    ))
+
+
 # --- Background Task for Stats ---
 async def update_stats():
-    """A background task to update server and user stats in channel names."""
+    """Update channel names configured per guild. Console-only diagnostics."""
     await client.wait_until_ready()
     while not client.is_closed():
         try:
             servers = len(client.guilds)
-            users = sum(guild.member_count for guild in client.guilds if guild.member_count is not None)
-            
-            server_channel = client.get_channel(SERVER_COUNT_CHANNEL_ID)
-            user_channel = client.get_channel(USER_COUNT_CHANNEL_ID)
-            
-            if server_channel and server_channel.name != f"Servers: {servers}":
-                await server_channel.edit(name=f"Servers: {servers}")
-            
-            if user_channel and user_channel.name != f"Users: {users}":
-                await user_channel.edit(name=f"Users: {users}")
-                
+            users = sum(
+                guild.member_count for guild in client.guilds if guild.member_count is not None
+            )
+
+            for cfg in stats_config.iter_configured():
+                targets = (
+                    (cfg.server_count_channel_id, f"Servers: {servers}"),
+                    (cfg.user_count_channel_id, f"Users: {users}"),
+                )
+                for channel_id, desired_name in targets:
+                    if channel_id is None:
+                        continue
+                    channel = client.get_channel(channel_id)
+                    if channel is None:
+                        log_warning(
+                            f"Stats channel {channel_id} for guild {cfg.guild_id} is not visible"
+                        )
+                        continue
+                    if channel.name == desired_name:
+                        continue
+                    try:
+                        await channel.edit(name=desired_name)
+                        log_info(
+                            f"Updated stats channel {channel_id} in guild {cfg.guild_id}"
+                        )
+                    except discord.Forbidden:
+                        log_warning(
+                            f"Cannot edit stats channel {channel_id} in guild {cfg.guild_id}"
+                        )
         except Exception as e:
             log_warning(f"Stats update skipped: {e!r}")
-        
-        await asyncio.sleep(1800) # Update every 30 minutes
+
+        await asyncio.sleep(1800)  # Update every 30 minutes
 
 
 def _command_tree_hash() -> str:
@@ -503,18 +594,12 @@ async def on_ready():
     except Exception as e:
         log_warning(f"Owner bypass install failed: {e!r}")
 
-    print("""
-        \033[1;31m
- ██████╗ ██████╗ ██████╗ ███████╗██╗  ██╗
-██╔════╝██╔═══██╗██╔══██╗██╔════╝╚██╗██╔╝
-██║     ██║   ██║██║  ██║█████╗   ╚███╔╝ 
-██║     ██║   ██║██║  ██║██╔══╝   ██╔██╗ 
-╚██████╗╚██████╔╝██████╔╝███████╗██╔╝ ██╗
- ╚═════╝ ╚═════╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝
-        \033[0m
-       """)
+    try:
+        stats_config.ensure_table()
+    except Exception as e:
+        log_warning(f"Stats configuration table unavailable: {e!r}")
 
-    log_info("Support is online.")
+    log_info("Bot started successfully")
     log_info("Discord connection established.")
     log_info(f"Logged in as: {client.user}")
     log_info(f"Connected to {len(client.guilds)} guilds")
@@ -562,163 +647,33 @@ async def on_ready():
 
 @client.event
 async def on_guild_join(guild: discord.Guild):
-    # Automatic per-guild defaults (prefix/antinuke/welcome/tickets/logging).
+    """Apply defaults and report the join to the console only."""
     try:
         await auto_setup.setup_guild_defaults(client, guild)
     except Exception as e:
         log_warning(f"Auto-setup failed for {guild.name}: {e!r}")
 
-    # Log when the bot joins a server
-    log_channel = client.get_channel(LOG_CHANNEL_ID)
-    if log_channel:
-        await log_channel.send(f"{BRAND_NAME} has been added to the server: **{guild.name}** (ID: `{guild.id}`)")
-
-    humans = sum(1 for m in guild.members if not m.bot)
-    bots = sum(1 for m in guild.members if m.bot)
-    try:
-        invite = next(
-            (i for i in await guild.invites() if i.max_age == 0 and i.max_uses == 0),
-            None,
-        )
-    except discord.HTTPException:
-        invite = None
-
-    embed = discord.Embed(title=f"{guild.name}", color=0xFF0000, timestamp=discord.utils.utcnow())
-    embed.set_author(name="Guild Joined")
-    embed.set_footer(text=f"ID: {guild.id} | {BRAND_NAME}", icon_url=client.user.display_avatar.url if client.user else None)
-    if guild.icon:
-        embed.set_thumbnail(url=guild.icon.url)
-
-    embed.add_field(
-        name="About",
-        value=(
-            f"**Name:** {guild.name}\n"
-            f"**ID:** `{guild.id}`\n"
-            f"**Owner:** {guild.owner} (`{guild.owner_id}`)\n"
-            f"**Created:** <t:{int(guild.created_at.timestamp())}:R>\n"
-            f"**Description:** {guild.description or 'None'}"
-        ),
-        inline=False,
+    log_info(
+        "Guild joined: %s (%s) | members=%s | total guilds=%s",
+        guild.name,
+        guild.id,
+        guild.member_count,
+        len(client.guilds),
     )
-    embed.add_field(
-        name="Members",
-        value=f"**Total:** {len(guild.members)}\n**Humans:** {humans}\n**Bots:** {bots}",
-        inline=True,
-    )
-    embed.add_field(
-        name="Channels",
-        value=(
-            f"**Categories:** {len(guild.categories)}\n"
-            f"**Text:** {len(guild.text_channels)}\n"
-            f"**Voice:** {len(guild.voice_channels)}"
-        ),
-        inline=True,
-    )
-    embed.add_field(
-        name="Bot Stats",
-        value=(
-            f"**Servers:** {len(client.guilds)}\n"
-            f"**Users:** {len(client.users)}"
-        ),
-        inline=True,
-    )
-    embed.add_field(
-        name="Invite",
-        value=(invite.url if invite else "No permanent invite found"),
-        inline=False,
-    )
-
-    # DM the bot developers / owners with the same embed.
-    for owner_id in OWNER_IDS:
-        try:
-            owner = await client.fetch_user(owner_id)
-            await owner.send(embed=embed)
-        except (discord.HTTPException, discord.Forbidden, discord.NotFound) as e:
-            log_discord_once(
-                f"guild-join-dm-{owner_id}-{type(e).__name__}",
-                f"guild-join DM to {owner_id}: {type(e).__name__} (DMs closed?)",
-            )
-        except Exception as e:
-            log_discord_once(
-                f"guild-join-dm-{owner_id}-{type(e).__name__}",
-                f"guild-join DM to {owner_id} failed: {type(e).__name__}",
-            )
-
-    # Also post guild-join info to WEBHOOK_URL (same pattern as command logs).
-    webhook_url = (os.getenv("WEBHOOK_URL") or "").strip()
-    if not webhook_url or not webhook_url.rstrip("/").split("/")[-1].isdigit():
-        return
-    if cloudbreaker.is_banned():
-        return
-
-    try:
-        session = await http_client.start()
-        webhook = discord.Webhook.from_url(webhook_url, session=session)
-        await webhook.send(embed=embed)
-    except discord.HTTPException as e:
-        log_discord_once(
-            f"guild-join-webhook-{getattr(e, 'status', 0)}",
-            f"guild-join webhook: {describe_http_failure(e)} - not retrying",
-        )
-    except Exception as e:
-        log_discord_once(
-            f"guild-join-webhook-{type(e).__name__}",
-            f"guild-join webhook failed: {type(e).__name__}",
-        )
 
 @client.event
 async def on_command_completion(context: commands.Context) -> None:
-    if context.author.id in OWNER_IDS:
-        return
-
-    # Raw aiohttp webhook — bypasses cloudbreaker's HTTPClient patch, so
-    # guard it manually. Posting during an edge ban renews the block.
-    if cloudbreaker.is_banned():
-        return
-
-    full_command_name = context.command.qualified_name
-    split = full_command_name.split("\n")
-    executed_command = str(split[0])
-    webhook_url = (CMD_WEBHOOK_URL or "").strip()
-    # Skip when no real webhook is configured — a placeholder URL would raise on every command
-    if not webhook_url or not webhook_url.rstrip("/").split("/")[-1].isdigit():
-        return
-    # Shared session (utils.http) — a fresh ClientSession per command was
-    # paying TLS/connector setup on every single command execution.
-    session = await http_client.start()
-    webhook = discord.Webhook.from_url(webhook_url, session=session)
-
-    embed_color = 0xFF0000
-    embed = discord.Embed(color=embed_color)
-    avatar_url = context.author.display_avatar.url
-
-    embed.set_author(name=f"Cmd Executed: {executed_command}", icon_url=avatar_url)
-    embed.set_thumbnail(url=avatar_url)
-
-    if context.guild is not None:
-        embed.add_field(name="User", value=f"{context.author.name} ({context.author.id})", inline=False)
-        embed.add_field(name="Server", value=f"{context.guild.name} ({context.guild.id})", inline=False)
-        embed.add_field(name="Channel", value=f"#{context.channel.name} ({context.channel.id})", inline=False)
-    else:
-        embed.add_field(name="User (DM)", value=f"{context.author.name} ({context.author.id})", inline=False)
-
-    embed.timestamp = discord.utils.utcnow()
-    embed.set_footer(text=f"{BRAND_NAME} Development™ ❤️", icon_url=client.user.display_avatar.url)
-
-    try:
-        await webhook.send(embed=embed)
-    except discord.HTTPException as e:
-        # Never dump the body (429s here can be a Cloudflare HTML page)
-        # and never retry - the command already succeeded.
-        log_discord_once(
-            f"cmd-webhook-{getattr(e, 'status', 0)}",
-            f"command-log webhook: {describe_http_failure(e)} - not retrying",
-        )
-    except Exception as e:
-        log_discord_once(
-            f"cmd-webhook-{type(e).__name__}",
-            f"command-log webhook failed: {type(e).__name__}",
-        )
+    """Audit command execution to the console, never to Discord."""
+    name = getattr(getattr(context, "command", None), "qualified_name", "unknown")
+    guild = getattr(context, "guild", None)
+    channel = getattr(context, "channel", None)
+    log_info(
+        "Command executed: %s | user=%s | guild=%s | channel=%s",
+        name,
+        getattr(getattr(context, "author", None), "id", "?"),
+        getattr(guild, "id", "dm"),
+        getattr(channel, "id", "?"),
+    )
 
 
 # --- Utility Commands ---
@@ -910,6 +865,7 @@ API_PORT = int(os.getenv("PORT") or os.getenv("API_PORT") or "8000")
 os.environ["API_PORT"] = str(API_PORT)  # keep utils.tunnel pointed at the same port
 
 api_server = None
+api_thread = None
 
 def run_api():
     global api_server
@@ -922,17 +878,20 @@ def run_api():
         log_error(f"API server stopped unexpectedly: {e!r}")
 
 def keep_alive():
+    """Start the API thread (called from main after DB validation/restore)."""
+    global api_thread
     if not API_ENABLED:
         log_warning("API server disabled via API_ENABLED=false")
         return
+    if api_thread is not None and api_thread.is_alive():
+        return
     log_info(f"API server starting on port {API_PORT}")
-    Thread(target=run_api, daemon=True, name="support:api").start()
-
-keep_alive()
+    api_thread = Thread(target=run_api, daemon=True, name="support:api")
+    api_thread.start()
 
 # --- Cloudflare Tunnel (HTTPS for API) ---
+# Imported here but started from main(), after the API socket is listening.
 from utils.tunnel import start_tunnel
-start_tunnel()
 
 # --- Graceful shutdown (Render sends SIGTERM on deploy/stop) ---
 _shutdown_started = False
@@ -963,9 +922,21 @@ async def shutdown(reason: str) -> None:
     _shutdown_started = True
     log_info(f"Shutting down: {reason}")
 
+    try:
+        fastapi_app.state.ready = False
+    except Exception:
+        pass
+
     for task in (_stats_task, _sync_task, _emoji_task):
         if task is not None and not task.done():
             task.cancel()
+
+    # Cancel the REST recovery/warmup tasks on this loop so they cannot linger
+    # or fire a probe while connections are being torn down.
+    try:
+        await cloudbreaker.stop()
+    except Exception as e:
+        log_warning(f"Could not stop REST recovery tasks cleanly: {e!r}")
 
     # Final database backup before closing connections
     try:
@@ -980,6 +951,13 @@ async def shutdown(reason: str) -> None:
             api_server.should_exit = True
         except Exception as e:
             log_warning(f"Could not stop API server cleanly: {e!r}")
+    # uvicorn's should_exit is asynchronous: give the thread a bounded chance
+    # to drain requests. daemon=True still guarantees exit if it is stuck.
+    if api_thread is not None and api_thread.is_alive():
+        try:
+            await asyncio.to_thread(api_thread.join, 5.0)
+        except Exception as e:
+            log_warning(f"Could not join the API thread: {e!r}")
 
     try:
         if not client.is_closed():
@@ -1120,6 +1098,17 @@ async def main():
         await db_backup.restore_if_needed(bot_token=TOKEN)
     except Exception as e:
         log_warning(f"Startup database restore skipped: {e!r}")
+
+    # Only now expose the API: no browser can hit an unvalidated/half-restored
+    # database. Readiness remains true during a Discord outage so the
+    # dashboard stays usable while the gateway reconnects.
+    keep_alive()
+    try:
+        start_tunnel()
+    except Exception as e:
+        log_warning(f"Cloudflare tunnel start skipped: {e!r}")
+    fastapi_app.state.ready = True
+    log_info("API readiness: ready")
 
     async with client:
         try:

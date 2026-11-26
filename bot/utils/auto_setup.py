@@ -38,6 +38,10 @@ from typing import Any, Callable, Optional
 
 import discord
 
+from utils.logging_setup import get_logger
+
+_LOG = get_logger("autosetup")
+
 BOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DEFAULT_PREFIX = ">"
@@ -63,17 +67,11 @@ def _log_config_path() -> str:
 
 
 def _emit(msg: str) -> None:
-    try:
-        print(f"INFO  - [AutoSetup] {msg}", flush=True)
-    except Exception:
-        pass
+    _LOG.info("[AutoSetup] %s", msg)
 
 
 def _warn(msg: str) -> None:
-    try:
-        print(f"WARNING - [AutoSetup] {msg}", flush=True)
-    except Exception:
-        pass
+    _LOG.warning("[AutoSetup] %s", msg)
 
 
 def pick_channel(guild: discord.Guild) -> Optional[discord.TextChannel]:

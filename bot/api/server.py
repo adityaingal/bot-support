@@ -10,10 +10,12 @@
 # ║                                                                  ║
 # ╚══════════════════════════════════════════════════════════════════╝
 
-from fastapi import FastAPI, Depends, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Depends, Header, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from pathlib import Path
 import os
 import socket
 import time
@@ -30,7 +32,10 @@ from api.routes import bot, guilds, admin
 from api.dependencies import verify_api_key, limiter
 from api.db_manager import db_manager
 from utils.keepalive import snapshot as keepalive_snapshot
+from utils.logging_setup import get_logger
 from utils import cloudbreaker
+
+_API_LOG = get_logger("api")
 from utils import dbhealth
 
 try:
@@ -46,6 +51,16 @@ if not logger.handlers:
     handler.setFormatter(logging.Formatter('%(message)s'))
     logger.addHandler(handler)
 
+# --- Operator dashboard (repo-root static SPA) ----------------------------
+# server.py lives at <repo>/bot/api/server.py. Resolve the dashboard from the
+# repo root *relative to BOT_DIR* so the same code works locally and when
+# Render deploys with rootDir: bot. If the static directory is absent (e.g. a
+# bot-only deployment), /dashboard falls back to the inline status page below.
+BOT_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = BOT_DIR.parent
+DASHBOARD_DIR = REPO_ROOT / "dashboard"
+DASHBOARD_ASSETS_DIR = DASHBOARD_DIR / "assets"
+
 # --- Netcheck (?netcheck=1 on /api/status) ---------------------------------
 # On-demand outbound diagnosis from inside the instance: is THIS box's
 # egress IP blocked by Discord's Cloudflare edge, and does IPv6 work?
@@ -53,6 +68,22 @@ if not logger.handlers:
 _NETCHECK_CACHE = {"at": 0.0, "data": None}
 _NETCHECK_TTL = 300.0
 _PROBE_HEADERS = {"User-Agent": "DiscordBot (https://discord.com, 2.0) Python/3.11 aiohttp/3.9"}
+
+
+def _require_netcheck_key(authorization: str | None) -> None:
+    """Netcheck sends real requests and can trip the REST breaker.
+
+    It is therefore an operator action, not part of the public status surface.
+    """
+    expected = os.getenv("DASHBOARD_API_KEY")
+    if not expected:
+        raise HTTPException(
+            status_code=500, detail="DASHBOARD_API_KEY environment variable is not set."
+        )
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Invalid or missing API key.")
+    if authorization[7:].strip() != expected:
+        raise HTTPException(status_code=401, detail="Invalid or missing API key.")
 
 
 async def _probe_discord(family: int) -> dict:
@@ -106,10 +137,12 @@ async def _netcheck() -> dict:
     data["discord_ipv4"] = await _probe_discord(socket.AF_INET)
     data["discord_ipv6"] = await _probe_discord(socket.AF_INET6)
     _NETCHECK_CACHE.update(at=now, data=data)
-    print(f"[netcheck] egress={data.get('egress_ipv4', '?')} "
-          f"discord/IPv4={data['discord_ipv4'].get('status', data['discord_ipv4'].get('error'))} "
-          f"discord/IPv6={data['discord_ipv6'].get('status', data['discord_ipv6'].get('error'))}",
-          flush=True)
+    _API_LOG.info(
+        "[netcheck] egress=%s discord/IPv4=%s discord/IPv6=%s",
+        data.get("egress_ipv4", "?"),
+        data["discord_ipv4"].get("status", data["discord_ipv4"].get("error")),
+        data["discord_ipv6"].get("status", data["discord_ipv6"].get("error")),
+    )
     return data
 
 
@@ -327,6 +360,11 @@ def create_app() -> FastAPI:
         lifespan=lifespan
     )
 
+    # Liveness (/health) is always 200 while the process answers. Readiness is
+    # explicit: main() sets this to True only after databases validated and
+    # restored, so a browser cannot drive a half-migrated database.
+    app.state.ready = False
+
     # Structured Logging Middleware
     @app.middleware("http")
     async def log_requests(request: Request, call_next):
@@ -351,29 +389,31 @@ def create_app() -> FastAPI:
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
     app.add_middleware(SlowAPIMiddleware)
 
-    # Build allowed origins from env + hardcoded fallbacks
-    _extra_origins = [
+    # CORS is only needed when a browser app is hosted on a *different* origin.
+    # The bundled dashboard is same-origin, so the default is localhost only.
+    # Operators add their real frontend origin via CORS_ORIGINS (comma
+    # separated). No placeholder domains or wildcard *.onrender.com regex:
+    # those would let any Render app read a protected API from a browser.
+    _allowed_origins = [
         o.strip()
         for o in os.getenv("CORS_ORIGINS", "").split(",")
         if o.strip()
-    ]
-    _allowed_origins = list(dict.fromkeys([
-        "http://localhost:3000",
-        "https://localhost:3000",
-        "https://your-vercel-url-here.vercel.app",
-        "https://dashboard-qlf5.onrender.com",
-        "https://support-web-dashboard.onrender.com",
-        *_extra_origins,
-    ]))
+    ] or ["http://localhost:3000", "http://127.0.0.1:3000"]
 
-    # Enable CORS for Next.js dashboard (supports localhost, configured origins, and all *.onrender.com subdomains)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=_allowed_origins,
-        allow_origin_regex=r"https://.*\.onrender\.com",
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_origins=list(dict.fromkeys(_allowed_origins)),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    # Static SPA assets. check_dir=False keeps app creation safe on bot-only
+    # deployments where the repo-root dashboard/ directory is not shipped.
+    app.mount(
+        "/dashboard-assets",
+        StaticFiles(directory=str(DASHBOARD_ASSETS_DIR), check_dir=False),
+        name="dashboard-assets",
     )
 
     # Register Routers
@@ -399,8 +439,11 @@ def create_app() -> FastAPI:
 
     @app.get("/api/status", summary="Service status",
              description="Web service status vs Discord gateway status. Public, lightweight, no secrets. "
-                         "Add ?netcheck=1 for an on-demand outbound connectivity report (cached 5 min).")
-    async def api_status(netcheck: str | None = None):
+                         "?netcheck=1 requires a Bearer API key because it performs live outbound probes.")
+    async def api_status(
+        netcheck: str | None = None,
+        authorization: str | None = Header(default=None),
+    ):
         """Honest split between the HTTP service and the Discord connection.
 
         Web ONLINE does NOT imply Discord ONLINE - the two are reported
@@ -486,6 +529,7 @@ def create_app() -> FastAPI:
             except Exception:
                 pass
         if netcheck == "1":
+            _require_netcheck_key(authorization)
             try:
                 payload["netcheck"] = await _netcheck()
             except Exception as e:
@@ -496,13 +540,33 @@ def create_app() -> FastAPI:
     async def api_status_head():
         return Response(status_code=200)
 
-    @app.get("/dashboard", summary="Live Status Dashboard",
-             description="Lightweight live status page: clock, Discord state, "
-                         "ticking countdown to the next login probe, latency. "
-                         "Polls /api/status every 5 seconds.",
+    @app.get("/dashboard", summary="Operator Dashboard",
+             description="Responsive operator SPA served from dashboard/index.html when present. "
+                         "Public status cards poll /api/status every 5 seconds; management panels "
+                         "use the protected /api/v1 routes with a Bearer API key. Falls back to the "
+                         "built-in lightweight status page on bot-only deployments.",
              response_class=HTMLResponse)
     async def dashboard():
+        index = DASHBOARD_DIR / "index.html"
+        if index.is_file():
+            return FileResponse(index, media_type="text/html")
         return HTMLResponse(DASHBOARD_HTML)
+
+    @app.get("/ready", summary="Readiness Check",
+             description="200 only after databases are validated/restored. 503 while starting.")
+    async def ready():
+        """Readiness for load balancers and operators.
+
+        Deliberately distinct from /health: a Discord outage must keep the
+        service alive (liveness), but an unvalidated database must not be
+        considered ready to serve management traffic.
+        """
+        if not getattr(app.state, "ready", False):
+            return JSONResponse(
+                status_code=503,
+                content={"status": "starting", "service": BRAND_NAME},
+            )
+        return {"status": "ready", "service": BRAND_NAME}
 
     @app.get("/health", summary="Health Check", description="Performs a health check for container orchestration and uptime monitoring.")
     async def health():

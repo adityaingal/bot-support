@@ -35,7 +35,11 @@ import asyncio
 import aiohttp
 from colorama import Fore, Style, init
 
+from utils.logging_setup import get_logger
+
 init(autoreset=True)
+
+_LOG = get_logger("emojisync")
 
 EMOJI_PY_PATH = os.path.join(os.path.dirname(__file__), "emoji.py")
 
@@ -45,7 +49,11 @@ _RESTART_MARKER = "SUPPORT_EMOJI_SYNC_RESTARTED"
 
 
 def _log(level: str, color: str, symbol: str, msg: str) -> None:
-    print(f"{color}{symbol} {level}:{Style.RESET_ALL} {msg}")
+    method = {
+        "warning": _LOG.warning,
+        "error": _LOG.error,
+    }.get(level.lower(), _LOG.info)
+    method("[EmojiSync] %s %s", symbol, msg)
 
 def info(msg):    _log("EmojiSync", Fore.CYAN,    "◈", msg)
 def success(msg): _log("EmojiSync", Fore.GREEN,   "✔", msg)

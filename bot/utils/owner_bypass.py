@@ -42,6 +42,7 @@ Command bodies that hardcode "only the server owner" gate themselves with
 
 from __future__ import annotations
 
+import functools
 import inspect
 from typing import Any, Iterator
 
@@ -99,6 +100,12 @@ def _wrap(pred: Any):
     if getattr(pred, _MARK, False):
         return pred
 
+    # ``wraps`` copies the predicate's metadata *and* records it in
+    # ``__wrapped__``. The permission dict captured by has_permissions(...) is
+    # therefore still reachable by walking that chain in access_control —
+    # without it this wrapper hides the dict and privileged commands look
+    # open to the global access gate.
+    @functools.wraps(pred)
     async def bypass(*args: Any, **kwargs: Any):
         # ctx / interaction is always the first positional argument of a
         # check, for both prefix and application commands.
@@ -109,9 +116,6 @@ def _wrap(pred: Any):
             result = await result
         return result
 
-    bypass.__name__ = getattr(pred, "__name__", "check")
-    bypass.__qualname__ = getattr(pred, "__qualname__", bypass.__name__)
-    bypass.__doc__ = getattr(pred, "__doc__", None)
     bypass.__dict__[_MARK] = True
     return bypass
 

@@ -27,6 +27,7 @@ import requests
 from typing import *
 from utils import *
 from utils.config import BotName, serverLink
+from utils import guild_features
 from utils import Paginator, DescriptionEmbedPaginator, FieldPagePaginator, TextPaginator
 from core import Cog, zyrox, Context
 from typing import Optional
@@ -990,7 +991,18 @@ class Extra(commands.Cog):
   @ignore_check()
   @commands.cooldown(1, 30, commands.BucketType.channel)
   async def report(self, ctx, *, bug):
-    channel = self.bot.get_channel(1396813063642153030)
+    cfg = guild_features.get(ctx.guild.id) if ctx.guild else None
+    channel_id = cfg.bug_report_channel_id if cfg else None
+    channel = self.bot.get_channel(channel_id) if channel_id else None
+    if channel is None:
+        await ctx.reply(
+            view=CV2(
+                "Bug Reporting Unavailable",
+                "No bug-report channel is configured for this server. "
+                "Ask an administrator to set it with `/featuresconfig`.",
+            )
+        )
+        return
     report_text = f"{bug}\n\n**Reported By:** {ctx.author.name}\n**Server:** {ctx.guild.name}\n**Channel:** {ctx.channel.name}"
     await channel.send(view=CV2("Bug Reported", report_text))
     await ctx.reply(view=CV2(f"{TICK} Bug Reported", "Thank you for reporting the bug. We will look into it."))

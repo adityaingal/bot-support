@@ -16,22 +16,13 @@ from discord.ext import commands
 from discord.ext.commands import Context
 from discord import app_commands
 import sqlite3
+from utils.db_paths import resolve_db_path
 
 class ReactionRoles(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        # Unify database storage under db/
-        import os
-        legacy_path = "rr.db"
-        standard_path = os.path.join("db", "rr.db")
-        if os.path.exists(legacy_path) and not os.path.exists(standard_path):
-            try:
-                import shutil
-                os.makedirs("db", exist_ok=True)
-                shutil.move(legacy_path, standard_path)
-            except Exception:
-                pass
-        self.db = standard_path if os.path.exists(standard_path) or os.path.exists("db") else legacy_path
+        # Unify database storage under db/ (legacy root files still work).
+        self.db = resolve_db_path("rr.db")
         self._create_table()
 
     def _create_table(self):

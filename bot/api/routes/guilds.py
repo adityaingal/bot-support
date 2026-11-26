@@ -34,11 +34,21 @@ import json
 import os
 
 from utils.cache import invalidate
+from utils.db_paths import resolve_db_path
 
 if TYPE_CHECKING:
     from core.zyrox import zyrox
 
 router = APIRouter()
+
+
+def _welcome_embed_json(embed: Optional[WelcomeEmbedData]) -> Optional[str]:
+    """Serialize welcome embed data without persisting null fields."""
+    if embed is None:
+        return None
+    if hasattr(embed, "model_dump_json"):  # Pydantic v2
+        return embed.model_dump_json(exclude_none=True)
+    return embed.json(exclude_none=True)  # Pydantic v1
 
 
 @router.get("/", response_model=List[GuildSummary], summary="List all guilds", description="Returns a summary of all guilds the bot is currently in.")
@@ -291,9 +301,15 @@ async def patch_guild_tickets(guild_id: int, data: TicketUpdate):
     if data.embed_thumbnail_url is not None:
         await db.execute("UPDATE guild_configs SET embed_thumbnail_url = ? WHERE guild_id = ?", (data.embed_thumbnail_url, guild_id))
 
-    if data.staff_roles is not None:
-        roles_str = ",".join(map(str, data.staff_roles))
-        await db.execute("UPDATE guild_configs SET staff_roles = ? WHERE guild_id = ?", (roles_str, guild_id))
+    if data.staff_roles is not None and data.categories is None:
+        # Staff roles are stored per category (ticket_categories.notified_roles)
+        # and aggregated into the response; guild_configs has no such column.
+        # When categories are supplied, their own roles win instead.
+        roles_str = ",".join(map(str, data.staff_roles)) or None
+        await db.execute(
+            "UPDATE ticket_categories SET notified_roles = ? WHERE guild_id = ?",
+            (roles_str, guild_id)
+        )
 
     if data.categories is not None:
         # Clear existing categories
@@ -306,7 +322,6 @@ async def patch_guild_tickets(guild_id: int, data: TicketUpdate):
             )
     await db.commit()
 
-    return {"status": "success", "guild_id": guild_id}
     return {"status": "success", "guild_id": guild_id}
 
 
@@ -435,7 +450,7 @@ async def patch_guild_welcome(guild_id: int, data: WelcomeUpdate):
         if not row:
             await db.execute(
                 "INSERT INTO welcome (guild_id, welcome_type, welcome_message, channel_id, embed_data, auto_delete_duration) VALUES (?, ?, ?, ?, ?, ?)",
-                (guild_id, data.welcome_type or "simple", data.welcome_message, data.channel_id, json.dumps(data.embed_data.dict()) if data.embed_data else None, data.auto_delete_duration)
+                (guild_id, data.welcome_type or "simple", data.welcome_message, data.channel_id, _welcome_embed_json(data.embed_data), data.auto_delete_duration)
             )
         else:
             wt, wm, chid, ed, auth_del = row
@@ -447,7 +462,7 @@ async def patch_guild_welcome(guild_id: int, data: WelcomeUpdate):
             
             new_ed = ed
             if data.embed_data is not None:
-                new_ed = json.dumps(data.embed_data.dict())
+                new_ed = _welcome_embed_json(data.embed_data)
                 
             await db.execute(
                 "UPDATE welcome SET welcome_type = ?, welcome_message = ?, channel_id = ?, embed_data = ?, auto_delete_duration = ? WHERE guild_id = ?",
@@ -691,73 +706,6 @@ async def patch_guild_autorole(guild_id: int, data: AutoRoleUpdate):
     return {"status": "success"}
 
 
-@router.get("/{guild_id}/welcome", response_model=WelcomeConfig, summary="Get Welcome config")
-async def get_guild_welcome(guild_id: int):
-    import aiosqlite
-    import json
-    
-    async with aiosqlite.connect("db/welcome.db") as db:
-        async with db.execute("SELECT welcome_type, welcome_message, channel_id, embed_data, auto_delete_duration FROM welcome WHERE guild_id = ?", (guild_id,)) as cursor:
-            row = await cursor.fetchone()
-            
-    if row:
-        w_type, w_msg, channel_id, embed_data_str, auto_del = row
-        edata = None
-        if embed_data_str:
-            try:
-                edata_dict = json.loads(embed_data_str)
-                edata = WelcomeEmbedData(**edata_dict)
-            except:
-                pass
-        return WelcomeConfig(
-            guild_id=guild_id,
-            welcome_type=w_type,
-            welcome_message=w_msg,
-            channel_id=channel_id,
-            embed_data=edata,
-            auto_delete_duration=auto_del
-        )
-        
-    return WelcomeConfig(guild_id=guild_id)
-
-@router.patch("/{guild_id}/welcome", summary="Update Welcome config")
-async def patch_guild_welcome(guild_id: int, data: WelcomeUpdate):
-    import aiosqlite
-    import json
-    
-    async with aiosqlite.connect("db/welcome.db") as db:
-        async with db.execute("SELECT welcome_type, welcome_message, channel_id, embed_data, auto_delete_duration FROM welcome WHERE guild_id = ?", (guild_id,)) as cursor:
-            row = await cursor.fetchone()
-            
-        current_type = row[0] if row else None
-        current_msg = row[1] if row else None
-        current_channel = row[2] if row else None
-        current_embed_str = row[3] if row else None
-        current_auto = row[4] if row else None
-        
-        new_type = data.welcome_type if data.welcome_type is not None else current_type
-        new_msg = data.welcome_message if data.welcome_message is not None else current_msg
-        new_channel = data.channel_id if data.channel_id is not None else current_channel
-        new_auto = data.auto_delete_duration if data.auto_delete_duration is not None else current_auto
-        
-        new_embed_str = current_embed_str
-        if data.embed_data is not None:
-            new_embed_str = data.embed_data.json(exclude_none=True)
-            
-        if not row:
-            await db.execute(
-                "INSERT INTO welcome (guild_id, welcome_type, welcome_message, channel_id, embed_data, auto_delete_duration) VALUES (?, ?, ?, ?, ?, ?)",
-                (guild_id, new_type, new_msg, new_channel, new_embed_str, new_auto)
-            )
-        else:
-            await db.execute(
-                "UPDATE welcome SET welcome_type=?, welcome_message=?, channel_id=?, embed_data=?, auto_delete_duration=? WHERE guild_id=?",
-                (new_type, new_msg, new_channel, new_embed_str, new_auto, guild_id)
-            )
-            
-        await db.commit()
-    return {"status": "success", "guild_id": guild_id}
-
 @router.delete("/{guild_id}/welcome", summary="Delete Welcome config")
 async def delete_guild_welcome(guild_id: int):
     import aiosqlite
@@ -786,7 +734,7 @@ async def patch_guild_tracking(guild_id: int, data: TrackingUpdate):
 @router.get("/{guild_id}/j2c", response_model=J2CConfig, summary="Get J2C config")
 async def get_guild_j2c(guild_id: int):
     import aiosqlite
-    async with aiosqlite.connect("j2c_data.db") as db:
+    async with aiosqlite.connect(resolve_db_path("j2c_data.db")) as db:
         # Ensure table exists
         await db.execute("""
             CREATE TABLE IF NOT EXISTS guild_setup (
@@ -827,7 +775,7 @@ async def patch_guild_j2c(guild_id: int, data: J2CUpdate, bot: "zyrox" = Depends
     ctrl_ch = to_id(data.control_channel_id)
     cat_ch = to_id(data.category_id)
     
-    async with aiosqlite.connect("j2c_data.db") as db:
+    async with aiosqlite.connect(resolve_db_path("j2c_data.db")) as db:
         await db.execute("""
             CREATE TABLE IF NOT EXISTS guild_setup (
                 guild_id INTEGER PRIMARY KEY,
@@ -1236,27 +1184,6 @@ async def patch_guild_invcrole(guild_id: int, data: InvcUpdate):
     return {"status": "success"}
 
 
-# ========== AUTO REACT ==========
-
-@router.get("/{guild_id}/autoreact", response_model=AutoReactConfig, summary="Get AutoReact config")
-async def get_guild_autoreact(guild_id: int):
-    import aiosqlite
-    async with aiosqlite.connect("db/autoreact.db") as db:
-        await db.execute("""
-            CREATE TABLE IF NOT EXISTS autoreact (
-                guild_id INTEGER,
-                trigger TEXT,
-                emojis TEXT
-            )
-        """)
-        await db.commit()
-
-        async with db.execute("SELECT trigger, emojis FROM autoreact WHERE guild_id = ?", (guild_id,)) as cursor:
-            rows = await cursor.fetchall()
-
-    triggers = [AutoReactTrigger(trigger=row[0], emojis=row[1]) for row in rows]
-    return AutoReactConfig(guild_id=str(guild_id), triggers=triggers)
-
 @router.patch("/{guild_id}/autoreact", summary="Update AutoReact config")
 async def patch_guild_autoreact(guild_id: int, data: AutoReactUpdate):
     db = await db_manager.get_connection("db/autoreact.db")
@@ -1313,7 +1240,7 @@ async def get_guild_invites(guild_id: int):
 
 @router.get("/{guild_id}/reactionroles", response_model=RRConfig, summary="Get Reaction Roles config")
 async def get_guild_rr(guild_id: int):
-    db = await db_manager.get_connection("rr.db")
+    db = await db_manager.get_connection(resolve_db_path("rr.db"))
     await db.execute("""
         CREATE TABLE IF NOT EXISTS reaction_roles (
             guild_id INTEGER,
@@ -1349,7 +1276,7 @@ async def get_guild_rr(guild_id: int):
 
 @router.patch("/{guild_id}/reactionroles", summary="Update Reaction Roles config")
 async def patch_guild_rr(guild_id: int, data: RRUpdate):
-    db = await db_manager.get_connection("rr.db")
+    db = await db_manager.get_connection(resolve_db_path("rr.db"))
     await db.execute("""
         CREATE TABLE IF NOT EXISTS reaction_roles (
             guild_id INTEGER,

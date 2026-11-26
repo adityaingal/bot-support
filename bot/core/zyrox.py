@@ -106,10 +106,18 @@ class zyrox(commands.AutoShardedBot):
         # Bot-wide access gate: privileged server commands run only for the
         # bot developer, the server owner, or an Administrator.
         self.add_check(self._access_control)
+        # CommandTree.interaction_check is a hook awaited by CommandTree._call,
+        # not a decorator in discord.py 2.x — bind our gate to this tree so
+        # application commands go through the same access policy as prefixes.
+        self.tree.interaction_check = self._interaction_access_control
 
     async def _access_control(self, ctx: commands.Context) -> bool:
         from utils.access_control import check_command_access
         return await check_command_access(ctx)
+
+    async def _interaction_access_control(self, interaction: discord.Interaction) -> bool:
+        from utils.access_control import check_interaction_access
+        return await check_interaction_access(interaction)
 
     def add_command(self, command, /) -> None:
         # Every command registered at runtime (initial cog load, reloads,

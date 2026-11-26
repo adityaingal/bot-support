@@ -10,8 +10,9 @@
 # ║                                                                  ║
 # ╚══════════════════════════════════════════════════════════════════╝
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from api.dependencies import get_bot
+from api.latency import latency_ms
 from api.schemas import AdminStats, AdminNodeStatus, AdminConfig, AdminConfigUpdate
 from typing import TYPE_CHECKING, List
 import os
@@ -89,7 +90,7 @@ async def get_admin_stats(bot: "zyrox" = Depends(get_bot)):
         AdminNodeStatus(
             name="Auth Sockets", 
             status="Healthy", 
-            load=f"Shard: {bot.shard_count} | Latency: {round(bot.latency * 1000)}ms", 
+            load=f"Shard: {bot.shard_count} | Latency: {latency_ms(bot):.0f}ms",
             icon="Lock"
         )
     ]
@@ -99,7 +100,7 @@ async def get_admin_stats(bot: "zyrox" = Depends(get_bot)):
     return AdminStats(
         total_users=str(total_members),
         active_servers=str(len(bot.guilds)),
-        api_latency=f"{round(bot.latency * 1000, 2)}ms",
+        api_latency=f"{latency_ms(bot):.2f}ms",
         db_size=db_size_str,
         nodes=nodes
     )
@@ -123,7 +124,13 @@ async def get_admin_config():
 
 @router.patch("/config")
 async def patch_admin_config(data: AdminConfigUpdate):
-    from utils.config import OWNER_IDS_STR
+    """Update global admin configuration.
+
+    Every ``/api/v1`` route already requires the shared operator API key, so a
+    client-supplied ``dev_id`` could never prove identity (the value was typed
+    into the browser). That field was removed rather than pretending to
+    authorize per user; see SECURITY.md for the shared-key limitation.
+    """
     await init_db()
     async with aiosqlite.connect(CONFIG_DB) as db:
         if data.maintenance_mode is not None:
@@ -131,9 +138,7 @@ async def patch_admin_config(data: AdminConfigUpdate):
         if data.global_notification is not None:
             await db.execute("UPDATE config SET value = ? WHERE key = 'global_notification'", (data.global_notification,))
         if data.admin_ids is not None:
-            # Only a bot owner/dev may grant or revoke dashboard access
-            if not data.dev_id or str(data.dev_id).strip() not in OWNER_IDS_STR:
-                raise HTTPException(status_code=403, detail="Only the dev can change dashboard access.")
+            # Stored as UI preference data only; actual authorization is the API key.
             cleaned = [str(i).strip() for i in data.admin_ids if str(i).strip().isdigit()]
             await db.execute(
                 "UPDATE config SET value = ? WHERE key = 'admin_ids'",
