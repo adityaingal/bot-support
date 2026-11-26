@@ -59,6 +59,8 @@ class SpotifyAPI:
         self.token = None
 
     async def get_token(self):
+        if not self.client_id or not self.client_secret:
+            raise RuntimeError("Spotify credentials are not configured")
         auth_url = "https://accounts.spotify.com/api/token"
         auth_value = base64.b64encode(f"{self.client_id}:{self.client_secret}".encode('utf-8')).decode('utf-8')
         headers = {"Authorization": f"Basic {auth_value}"}
@@ -94,8 +96,10 @@ class SpotifyAPI:
     async def get_playlist(self, playlist_id):
         return await self.get(f"playlists/{playlist_id}")
 
-spotify_api = SpotifyAPI(client_id="ac2b614ca5ce46a18dfd1d3475fd6fd9", client_secret="df7bec95ae88438e8286db597bac8621")
-
+spotify_api = SpotifyAPI(
+    os.getenv("SPOTIFY_CLIENT_ID", "").strip(),
+    os.getenv("SPOTIFY_CLIENT_SECRET", "").strip(),
+)
 class PlatformSelectView(LayoutView):
     def __init__(self, ctx, query):
         super().__init__(timeout=60)
@@ -920,8 +924,14 @@ class Music(commands.Cog):
                     await self.display_player_embed(vc, next_track, ctx)
 
                 
-        except Exception as e:
-            await ctx.send(f"An error occurred while processing the Spotify link: {e}")
+        except Exception:
+            _LOG.exception("[Music] Spotify link handling failed")
+            await ctx.send(
+                view=CV2(
+                    "❌ Spotify error",
+                    "Spotify integration is unavailable or not configured.",
+                )
+            )
 
 
 

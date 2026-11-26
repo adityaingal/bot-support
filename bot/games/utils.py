@@ -78,7 +78,7 @@ async def wait_for_delete(
     emoji: str = STOP_BUTTON,
     bot: Optional[discord.Client] = None,
     user: Optional[Union[discord.User, tuple[discord.User, ...]]] = None,
-    timeout: Optional[float] = None,
+    timeout: Optional[float] = 300.0,
 ) -> bool:
 
     if not user:

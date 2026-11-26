@@ -57,6 +57,10 @@ replace the shared-key dependency before exposing the API publicly.
 - Backup staging preserves relative paths, preventing root and `db/` copies
   with the same basename from overwriting each other.
 - Webhook URLs are redacted before any HTTP diagnostic is logged.
+- GIPHY and Spotify credentials are read from `GIPHY_API_KEY`,
+  `SPOTIFY_CLIENT_ID`, and `SPOTIFY_CLIENT_SECRET`. The values previously
+  embedded in source are considered compromised and must be rotated; no
+  replacement value is stored in the repository.
 
 ## Console-only diagnostics
 

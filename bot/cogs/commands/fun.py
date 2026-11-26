@@ -13,6 +13,7 @@
 import discord
 from discord.ext import commands
 from discord.ui import LayoutView, TextDisplay, Separator, MediaGallery
+import os
 import random
 import asyncio
 import aiohttp
@@ -23,9 +24,13 @@ from utils.cv2 import CV2, build_container
 class Fun(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.giphy_api_key = "y3KcqQTdiS0RYcpNJrWn8hFGglKqX4is"
-
+        self.giphy_api_key = os.getenv("GIPHY_API_KEY", "").strip()
     async def fetch_giphy(self, query):
+        # Without a configured key, fail closed instead of calling GIPHY with
+        # a placeholder or embedded credential.
+        if not self.giphy_api_key:
+            return None
+
         # Request gzip only: brotli responses raise ClientPayloadError with the
         # installed Brotli package, which killed every fun command.
         headers = {"Accept-Encoding": "gzip, deflate"}

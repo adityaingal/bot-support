@@ -27,6 +27,15 @@ Wavelink connects at startup and can be reconnected with the existing `lr`
 command. Without a node, music commands report "node isn't ready" rather than
 faking playback.
 
+`SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` enable Spotify link lookup in
+music commands. Without them, Spotify links report that the integration is
+unavailable; no placeholder credentials are embedded in source.
+
+## Optional third-party APIs
+
+`GIPHY_API_KEY` enables GIF lookup. Without it, GIF commands return the normal
+"try later" response instead of calling the API with an embedded key.
+
 ## Database persistence
 
 `RENDER_DISK_PATH`, `DB_BACKUP_WEBHOOK_URL`, `DB_BACKUP_INTERVAL`,

@@ -237,11 +237,41 @@ or tokens appear in this report or in the new source files.
   every affected listener, verifies `Music.cog_check` rejects DMs and allows
   guilds, checks the DM help fallback, and asserts full traceback logging.
 
+### 15. Embedded third-party credentials
+
+- **Original defect:** GIPHY and Spotify credentials were embedded directly in
+  `fun.py` and `music.py`. They were reachable in source control rather than in
+  the private environment.
+- **Changes:** the cogs now read `GIPHY_API_KEY`, `SPOTIFY_CLIENT_ID`, and
+  `SPOTIFY_CLIENT_SECRET` from the environment. Missing values fail closed:
+  GIF commands use the existing "try later" response, and Spotify links report
+  an unavailable integration while the exception is logged to the console.
+  Placeholder entries were added to `bot/.env.example`, `CONFIGURATION.md`, and
+  `SECURITY.md`. The previously embedded values must be rotated.
+- **Verification:** source tests assert that no literal credential assignments
+  remain in those cogs and that the environment variable names are documented.
+
+### 16. JSON defaults and game lifecycle drift
+
+- **Original defect:** `load_json()` returned defaults for missing files but
+  did not create them, so several features relied on paths that did not exist.
+  `save_json()` also failed when a parent directory was absent. TypeRacer used
+  `Font.getsize_multiline()`, removed in Pillow 10, and several game wrappers
+  relied on unbounded view waits.
+- **Changes:** JSON reads now atomically create missing files with the default
+  document, writes create parent directories and use an atomic replace, and
+  returned defaults are deep copies. TypeRacer uses `getbbox()` on modern
+  Pillow with a legacy fallback. `wait_for_delete()` defaults to 300 seconds,
+  and all game `start()` calls now pass an explicit timeout.
+- **Verification:** functional tests cover missing-file creation, parent
+  creation, default isolation, and atomic writes. Source tests assert the
+  Pillow API is compatible and that every game wrapper passes a timeout.
+
 ## Verification commands and results
 
 ```text
 python -m compileall -q bot                       -> exit 0
-python -m pytest -q bot/tests                     -> 110 passed, 1 warning, 14 subtests passed
+python -m pytest -q bot/tests                     -> 118 passed, 1 warning, 27 subtests passed
 node --check dashboard/assets/app.js              -> exit 0
 git diff --check                                  -> exit 0 (one LF/CRLF advisory only)
 ```
@@ -336,11 +366,12 @@ their bytes were not changed by this repair.
 ## Audit coverage
 
 `docs/inventory.json` was generated from the canonical `bot/` tree (excluding
-`.venv` and `__pycache__`) and contains 225 Python modules, 69 command modules,
-18 antinuke modules, 6 automod modules, 10 event modules, 4 API route modules,
-39 SQLite files, and the full 52-route OpenAPI inventory. There is no `games/`
-directory in the canonical tree; the README's old game-module reference was
-corrected rather than inventing a subsystem.
+`.venv` and `__pycache__`) and contains 226 Python modules, 69 command modules,
+18 antinuke modules, 6 automod modules, 10 event modules, 25 game modules,
+4 API route modules, 39 SQLite files, and the full 52-route OpenAPI inventory.
+Earlier revisions incorrectly reported zero game modules; the inventory
+generator now counts `bot/games/` and `bot/games/button_games/` recursively and
+the report no longer claims the subsystem is absent.
 
 Subsystem review results:
 
@@ -350,7 +381,9 @@ Subsystem review results:
   confirmed console-only; DM guards added to the five `on_message` automod
   modules after live logs showed DM-triggered `NoneType` errors. No live event
   matrix was executed.
-- **Games:** no game cogs exist in `bot/`; nothing to repair.
+- **Games:** `bot/cogs/commands/Games.py` wires the reaction and button game
+  engines in `bot/games/`. Missing view timeouts and the Pillow 10 font API
+  drift were repaired; live game sessions were not exercised.
 - **Performance:** cached media-channel lookups, command-tree sync hashing,
   per-guild config iteration, and bounded task/connection cleanup were reviewed.
 - **Per-guild config:** stats and feature destinations are now guild-scoped;

@@ -45,7 +45,7 @@ class Games(Cog):
             await ctx.send(view=CV2("❌ Error", "You cannot play with bots!"))
         else:
             game = btn.BetaChess(white=ctx.author, black=player)
-            await game.start(ctx)
+            await game.start(ctx, timeout=300)
 
 
     @commands.hybrid_command(name="rps",
@@ -102,7 +102,7 @@ class Games(Cog):
     @commands.guild_only()
     async def _2048(self, ctx: Context):
         game = btn.BetaTwenty48()
-        await game.start(ctx, win_at=2048)
+        await game.start(ctx, win_at=2048, timeout=300)
 
     @commands.hybrid_command(name="memory-game",
                              help="How strong is your memory?",
@@ -115,7 +115,7 @@ class Games(Cog):
     @commands.guild_only()
     async def _memory(self, ctx: Context):
         game = btn.MemoryGame()
-        await game.start(ctx)
+        await game.start(ctx, timeout=300)
 
     @commands.hybrid_command(name="number-slider",
                              help="slide numbers with bot",
@@ -128,7 +128,7 @@ class Games(Cog):
     @commands.guild_only()
     async def _number_slider(self, ctx: Context):
         game = btn.NumberSlider()
-        await game.start(ctx)
+        await game.start(ctx, timeout=300)
 
     @commands.hybrid_command(name="battleship",
                              help="Play battleship game with your friend.",
@@ -141,7 +141,7 @@ class Games(Cog):
     @commands.guild_only()
     async def _battle(self, ctx: Context, player: discord.Member):
         game = btn.BetaBattleShip(player1=ctx.author, player2=player)
-        await game.start(ctx)
+        await game.start(ctx, timeout=300)
 
     @commands.group(name="country-guesser",
                     help="Guess name of the country by flag.",
@@ -156,7 +156,7 @@ class Games(Cog):
                               help="Starts the country guesser game. It's a 100 Seconds Game so suggested to play in a SPECIFIC CHANNEL.")
     async def _start_country_guesser(self, ctx: Context):
         game = games.CountryGuesser(is_flags=True, hints=2)
-        await game.start(ctx)
+        await game.start(ctx, timeout=300)
 
     """@_country_guesser.command(name="end",
                               help="Ends the country guesser game.")
@@ -194,4 +194,4 @@ class Games(Cog):
     @commands.guild_only()
     async def _lights_show(self, ctx: Context):
         game = btn.LightsOut()
-        await game.start(ctx)
+        await game.start(ctx, timeout=300)

@@ -10,8 +10,10 @@
 # ║                                                                  ║
 # ╚══════════════════════════════════════════════════════════════════╝
 
+import copy
 import json
 import os
+import tempfile
 
 from utils.logging_setup import get_logger
 
@@ -23,7 +25,29 @@ def _warn(message: str) -> None:
 
 
 def _default(default):
-    return {} if default is None else default
+    # Return a private copy so callers cannot mutate a shared default object.
+    return copy.deepcopy({} if default is None else default)
+
+
+def _write(path, data, indent):
+    """Atomically write JSON as UTF-8 (no BOM, LF line endings)."""
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(
+        prefix=".jsonio-", suffix=".tmp", dir=directory, text=True
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(data, f, indent=indent, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 def load_json(path, default=None):
@@ -37,7 +61,12 @@ def load_json(path, default=None):
         with open(path, "r", encoding="utf-8-sig") as f:
             return json.load(f)
     except FileNotFoundError:
-        return _default(default)
+        data = _default(default)
+        try:
+            save_json(path, data)
+        except (OSError, TypeError, ValueError) as exc:
+            _warn(f"could not create {path} with defaults ({exc})")
+        return data
     except UnicodeDecodeError:
         pass
     except json.JSONDecodeError:
@@ -78,6 +107,5 @@ def load_json(path, default=None):
 
 
 def save_json(path, data, indent=4):
-    """Write JSON as UTF-8 (no BOM, LF line endings)."""
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, indent=indent, ensure_ascii=False)
+    """Write JSON as UTF-8 (no BOM, LF line endings), creating parents."""
+    _write(path, data, indent)

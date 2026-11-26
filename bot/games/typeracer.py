@@ -56,7 +56,11 @@ class TypeRacer:
         text = "\n".join(textwrap.wrap(text, width=25))
 
         font = ImageFont.truetype(font, 30)
-        x, y = font.getsize_multiline(text)
+        if hasattr(font, "getbbox"):
+            left, top, right, bottom = font.getbbox(text)
+            x, y = right - left, bottom - top
+        else:
+            x, y = font.getsize_multiline(text)
 
         with Image.new("RGB", (x + 20, y + 30), (0, 0, 30)) as image:
             cursor = ImageDraw.Draw(image)
