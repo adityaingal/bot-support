@@ -61,6 +61,10 @@ class AntiCaps(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message):
+        # Automod rules are per guild; ignore DMs before touching .guild.id.
+        if message.guild is None:
+            return
+
         if len(message.content) < 45:
             return
             

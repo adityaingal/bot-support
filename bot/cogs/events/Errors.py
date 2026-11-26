@@ -164,8 +164,7 @@ class Errors(Cog):
     if isinstance(error, commands.CommandInvokeError):
       original = error.original
       print(f"[ERROR] CommandInvokeError in {ctx.command}: {original!r}", flush=True)
-      if isinstance(original, (discord.Forbidden, discord.NotFound, discord.HTTPException)):
-        traceback.print_exception(type(original), original, original.__traceback__)
+      traceback.print_exception(type(original), original, original.__traceback__)
       await self._send_generic(ctx, original)
       return
 

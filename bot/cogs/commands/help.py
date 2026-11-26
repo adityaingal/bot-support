@@ -113,8 +113,12 @@ class HelpCommand(commands.HelpCommand):
     with suppress(discord.NotFound):
       await loading_msg.delete()
 
-    data = await getConfig(self.context.guild.id)
-    prefix = data["prefix"]
+    # Help also works in DMs; do not create a bogus NULL-guild prefix row.
+    if self.context.guild is None:
+        prefix = ">"
+    else:
+        data = await getConfig(self.context.guild.id)
+        prefix = data["prefix"]
     filtered = await self.filter_commands(self.context.bot.walk_commands(), sort=True)
 
     embed = CV2Embed(

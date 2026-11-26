@@ -3,7 +3,7 @@
   "canonical_source": "bot/",
   "stale_duplicate": "support-web/bot/",
   "counts": {
-    "python_files_total": 224,
+    "python_files_total": 225,
     "command_modules": 69,
     "antinuke_modules": 18,
     "automod_modules": 6,
@@ -25,7 +25,7 @@
     "aiosqlite": 99,
     "antinuke": 17,
     "api": 21,
-    "asyncio": 104,
+    "asyncio": 105,
     "automod": 6,
     "base64": 4,
     "battleship": 2,
@@ -36,7 +36,7 @@
     "chess_buttons": 1,
     "chess_game": 2,
     "codecs": 1,
-    "cogs": 5,
+    "cogs": 7,
     "collections": 5,
     "colorama": 5,
     "commands": 70,
@@ -50,7 +50,7 @@
     "datetime": 63,
     "deep_translator": 1,
     "difflib": 3,
-    "discord": 483,
+    "discord": 484,
     "dotenv": 2,
     "email": 1,
     "events": 10,
@@ -74,7 +74,7 @@
     "os": 61,
     "paginator": 2,
     "paginators": 1,
-    "pathlib": 10,
+    "pathlib": 11,
     "platform": 1,
     "psutil": 4,
     "pycloudflared": 2,
@@ -96,7 +96,7 @@
     "stat": 2,
     "string": 3,
     "subprocess": 2,
-    "sys": 19,
+    "sys": 20,
     "tempfile": 8,
     "textwrap": 1,
     "threading": 4,
@@ -110,9 +110,9 @@
     "types": 2,
     "typing": 75,
     "typing_extensions": 5,
-    "unittest": 16,
+    "unittest": 17,
     "urllib": 4,
-    "utils": 433,
+    "utils": 434,
     "uuid": 1,
     "uvicorn": 1,
     "wavelink": 6,
@@ -2058,7 +2058,8 @@
         "discord.utils",
         "utils.Tools",
         "utils.config",
-        "utils.emoji"
+        "utils.emoji",
+        "utils.logging_setup"
       ]
     },
     {
@@ -3054,6 +3055,17 @@
         "time",
         "unittest",
         "utils"
+      ]
+    },
+    {
+      "path": "bot/tests/test_dm_event_regressions.py",
+      "imports": [
+        "asyncio",
+        "cogs.commands.music",
+        "discord.ext",
+        "pathlib",
+        "sys",
+        "unittest"
       ]
     },
     {

@@ -161,7 +161,8 @@ class Counting(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message):
-        if message.author.bot:
+        # Counting is a guild feature; DMs have message.guild == None.
+        if message.author.bot or message.guild is None:
             return
 
         guild_id = str(message.guild.id)

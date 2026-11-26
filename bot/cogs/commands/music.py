@@ -379,6 +379,14 @@ class Music(commands.Cog):
         self.inactivity_timeout = 120 
         self.player_inactivity = {}  
 
+    async def cog_check(self, ctx: commands.Context) -> bool:
+        """Voice commands need a guild; DM users get the clean NoPrivateMessage reply."""
+        if ctx.guild is None:
+            raise commands.NoPrivateMessage(
+                "Music commands can only be used in a server."
+            )
+        return True
+
     def node_status_text(self) -> str:
         """Short description of why no playable node exists (or which one does)."""
         nodes = list(wavelink.Pool.nodes.values())

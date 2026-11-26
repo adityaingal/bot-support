@@ -240,6 +240,10 @@ class Giveaway(commands.Cog):
 
     @commands.Cog.listener("on_message_delete")
     async def GiveawayMessageDelete(self, message):
+        # Giveaways are stored per guild; ignore DM deletions entirely.
+        if message.guild is None:
+            return
+
         await self.cursor.execute("SELECT message_id FROM Giveaway WHERE guild_id = ?", (message.guild.id,))
         re = await self.cursor.fetchone()
 

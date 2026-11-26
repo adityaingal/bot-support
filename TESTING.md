@@ -21,7 +21,7 @@ Last full run:
 
 ```text
 python -m compileall -q bot      -> exit 0
-python -m pytest -q bot/tests    -> 105 passed, 1 warning, 6 subtests passed
+python -m pytest -q bot/tests    -> 110 passed, 1 warning, 14 subtests passed
 node --check dashboard/assets/app.js -> exit 0
 git diff --check                 -> exit 0 (one LF/CRLF advisory warning only)
 ```
@@ -41,6 +41,7 @@ errors.
 | `bot/tests/test_api_downtime.py` | `/health`, `/api/status`, dashboard while Discord is edge-banned; netcheck auth |
 | `bot/tests/test_console_only_regressions.py` | console formatter, per-guild stats/feature config, no hardcoded IDs, no automatic Discord announcements |
 | `bot/tests/test_runtime_hardening.py` | readiness, CORS, NaN latency, admin config auth honesty, cloudbreaker task cleanup |
+| `bot/tests/test_dm_event_regressions.py` | DM guards in guild-only listeners, DM help fallback, music guild check, full CommandInvokeError traceback |
 | `bot/tests/test_owner_bypass.py`, plus pre-existing suites | inherited baseline behaviour |
 
 ## What is not covered

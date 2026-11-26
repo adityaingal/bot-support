@@ -79,7 +79,8 @@ class AntiInvite(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message):
-        if message.author.bot:
+        # Automod rules are per guild; ignore DMs before touching .guild.id.
+        if message.author.bot or message.guild is None:
             return
 
         guild = message.guild

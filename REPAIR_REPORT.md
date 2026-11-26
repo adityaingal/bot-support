@@ -220,11 +220,28 @@ or tokens appear in this report or in the new source files.
 - **Verification:** source tests assert the old numeric IDs are gone from both
   cogs; `FeatureConfigTests` cover set/get/clear with a temporary DB.
 
+### 14. Live DM events crashed guild-only listeners
+
+- **Original defect (reported from Render logs):** DMs have `message.guild = None`,
+  but `on_message`/`on_message_delete` handlers in counting, custom roles,
+  giveaways, and five automod modules read `.guild.id` immediately. The `help`
+  command also called `getConfig(ctx.guild.id)` in DMs, and music commands read
+  `ctx.author.voice` on a plain `User`. This produced repeated
+  `AttributeError: 'NoneType' object has no attribute 'id'` errors.
+- **Changes:** added early DM guards to all eight guild-only listeners; `help`
+  now uses the default `>` prefix in DMs without writing a bogus prefix row;
+  `Music.cog_check` rejects DMs with a clean `NoPrivateMessage` response;
+  `CommandInvokeError` now always logs the full traceback (it previously did so
+  only for Discord HTTP errors).
+- **Verification:** `test_dm_event_regressions.py` checks the guard position in
+  every affected listener, verifies `Music.cog_check` rejects DMs and allows
+  guilds, checks the DM help fallback, and asserts full traceback logging.
+
 ## Verification commands and results
 
 ```text
 python -m compileall -q bot                       -> exit 0
-python -m pytest -q bot/tests                     -> 105 passed, 1 warning, 6 subtests passed
+python -m pytest -q bot/tests                     -> 110 passed, 1 warning, 14 subtests passed
 node --check dashboard/assets/app.js              -> exit 0
 git diff --check                                  -> exit 0 (one LF/CRLF advisory only)
 ```
@@ -261,6 +278,10 @@ Modified:
 - `bot/api/schemas.py`
 - `bot/api/server.py`
 - `bot/cogs/commands/j2c.py`
+- `bot/cogs/commands/counting.py`
+- `bot/cogs/commands/customrole.py`
+- `bot/cogs/commands/giveaway.py`
+- `bot/cogs/commands/help.py`
 - `bot/cogs/commands/music.py`
 - `bot/cogs/commands/reactionroles.py`
 - `bot/cogs/commands/say.py`
@@ -268,6 +289,12 @@ Modified:
 - `bot/cogs/commands/extra.py`
 - `bot/cogs/events/on_guild.py`
 - `bot/cogs/events/auto.py`
+- `bot/cogs/events/Errors.py`
+- `bot/cogs/automod/anticaps.py`
+- `bot/cogs/automod/anti_emoji_spam.py`
+- `bot/cogs/automod/anti_invites.py`
+- `bot/cogs/automod/anti_mass_mention.py`
+- `bot/cogs/automod/antispam.py`
 - `bot/core/zyrox.py`
 - `bot/tests/test_api_downtime.py`
 - `bot/utils/access_control.py`
@@ -286,6 +313,7 @@ Added:
 - `bot/tests/test_access_control_regressions.py`
 - `bot/tests/test_api_guilds_regressions.py`
 - `bot/tests/test_console_only_regressions.py`
+- `bot/tests/test_dm_event_regressions.py`
 - `bot/tests/test_say_regression.py`
 - `bot/tests/test_runtime_hardening.py`
 - `bot/api/latency.py`
@@ -308,7 +336,7 @@ their bytes were not changed by this repair.
 ## Audit coverage
 
 `docs/inventory.json` was generated from the canonical `bot/` tree (excluding
-`.venv` and `__pycache__`) and contains 224 Python modules, 69 command modules,
+`.venv` and `__pycache__`) and contains 225 Python modules, 69 command modules,
 18 antinuke modules, 6 automod modules, 10 event modules, 4 API route modules,
 39 SQLite files, and the full 52-route OpenAPI inventory. There is no `games/`
 directory in the canonical tree; the README's old game-module reference was
@@ -319,7 +347,9 @@ Subsystem review results:
 - **Music/Wavelink:** node preflight/retry behaviour preserved; lifecycle and
   queue-end diagnostics moved to console; automatic Discord announcements removed.
 - **Antinuke/Automod:** modules inventoried and raw error `print()` calls
-  confirmed console-only; no live event matrix was executed.
+  confirmed console-only; DM guards added to the five `on_message` automod
+  modules after live logs showed DM-triggered `NoneType` errors. No live event
+  matrix was executed.
 - **Games:** no game cogs exist in `bot/`; nothing to repair.
 - **Performance:** cached media-channel lookups, command-tree sync hashing,
   per-guild config iteration, and bounded task/connection cleanup were reviewed.
