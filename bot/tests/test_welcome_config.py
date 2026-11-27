@@ -79,6 +79,94 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(source.count("async def on_member_join"), 1)
 
 
+class GreetTestCommandTests(unittest.IsolatedAsyncioTestCase):
+    """/greet test reports every setting and sends a preview."""
+
+    GUILD_ID = 5555
+    CHANNEL_ID = 4444
+
+    async def asyncSetUp(self):
+        from unittest import mock
+        from cogs.commands import welcome as welcome_mod
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "welcome.db")
+        self.patch = mock.patch.object(welcome_mod, "WELCOME_DB", self.db)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+        cfg = wc.parse_config(SAMPLE_JS)
+        wc.save_config(self.GUILD_ID, cfg, self.db)
+        conn = sqlite3.connect(self.db)
+        try:
+            conn.execute(
+                "UPDATE welcome SET channel_id = ?, auto_delete_duration = ?, enabled = ? "
+                "WHERE guild_id = ?",
+                (self.CHANNEL_ID, 30, 1, self.GUILD_ID),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    async def test_test_command_reports_all_settings_and_sends_preview(self):
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from cogs.commands import welcome as welcome_mod
+
+        class Avatar:
+            url = "https://cdn.example.com/avatar.png"
+
+        now = datetime.now(timezone.utc)
+        author = SimpleNamespace(
+            mention="@tester", name="tester", id=42, display_name="Test",
+            avatar=Avatar(), default_avatar=Avatar(), created_at=now, joined_at=now,
+        )
+        guild = SimpleNamespace(
+            id=self.GUILD_ID, name="Test Guild", member_count=12, icon=None
+        )
+        sent_to_invoker = []
+
+        class Ctx:
+            interaction = object()
+
+            async def send(self, **kwargs):
+                sent_to_invoker.append(kwargs)
+
+        ctx = Ctx()
+        ctx.guild = guild
+        ctx.author = author
+
+        sent_to_channel = []
+
+        class Channel:
+            mention = "#general"
+
+            async def send(self, **kwargs):
+                sent_to_channel.append(kwargs)
+
+        class Bot:
+            def get_channel(self, channel_id):
+                return Channel() if channel_id == bot_channel_id else None
+
+        bot_channel_id = self.CHANNEL_ID
+
+        cog = welcome_mod.Welcomer.__new__(welcome_mod.Welcomer)
+        cog.bot = Bot()
+
+        await cog.greet_test.callback(cog, ctx)
+
+        self.assertEqual(len(sent_to_channel), 1)
+        self.assertIn("Test Guild", sent_to_channel[0]["embed"].title)
+        self.assertEqual(len(sent_to_invoker), 1)
+        embed = sent_to_invoker[0]["embed"]
+        names = [field.name for field in embed.fields]
+        for expected in ("Server", "Status", "Welcome Channel", "Configuration", "Auto Delete"):
+            self.assertIn(expected, names)
+        self.assertEqual(embed.title, "Welcome Test")
+        self.assertIn("Preview sent", embed.description)
+
+
 class HybridContextTests(unittest.IsolatedAsyncioTestCase):
     """Hybrid commands get commands.Context, not a nonexistent ApplicationContext."""
 

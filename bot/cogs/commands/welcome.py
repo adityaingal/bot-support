@@ -955,96 +955,75 @@ class Welcomer(commands.Cog):
     @commands.cooldown(1, 6, commands.BucketType.user)
     @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
     async def greet_test(self, ctx):
-        async with aiosqlite.connect(WELCOME_DB) as db:
-            async with db.execute("SELECT welcome_type, welcome_message, channel_id, embed_data FROM welcome WHERE guild_id = ?", (ctx.guild.id,)) as cursor:
-                row = await cursor.fetchone()
+        """Report every saved greet setting, then send a live preview."""
+        row = await self._fetch_row(ctx.guild.id)
 
         if row is None:
-            error = discord.Embed(description=f"No welcome message has been set for {ctx.guild.name}! Please set a welcome message first using `{ctx.prefix}greet setup`", color=0xFF0000)
-            error.set_author(name="Greet is not configured!", icon_url="https://cdn.discordapp.com/emojis/1294218790082711553.png")
-            await ctx.send(embed=error)
-            return
-
-        welcome_type, welcome_message, channel_id, embed_data = row
-        welcome_channel = self.bot.get_channel(channel_id)
-
-        if not welcome_channel:
-            error2 = discord.Embed(description=f"Welcome channel not set or invalid. Use `{ctx.prefix}greet channel` to set one.", color=0xFF0000)
-            error2.set_author(name="Channel not set", icon_url="https://cdn.discordapp.com/emojis/1294218790082711553.png")
-            await ctx.send(embed=error2)
-            return
-
-        placeholders = {
-            "user": ctx.author.mention,
-            "user_avatar": ctx.author.avatar.url if ctx.author.avatar else ctx.author.default_avatar.url,
-            "user_name": ctx.author.name,
-            "user_id": ctx.author.id,
-            "user_nick": ctx.author.display_name,
-            "user_joindate": ctx.author.joined_at.strftime("%a, %b %d, %Y"),
-            "user_createdate": ctx.author.created_at.strftime("%a, %b %d, %Y"),
-            "server_name": ctx.guild.name,
-            "server_id": ctx.guild.id,
-            "server_membercount": ctx.guild.member_count,
-            "server_icon": ctx.guild.icon.url if ctx.guild.icon else "https://cdn.discordapp.com/embed/avatars/0.png",
-            "timestamp": discord.utils.format_dt(ctx.message.created_at)
-        }
-
-        def safe_format(text):
-            placeholders_lower = {k.lower(): v for k, v in placeholders.items()}  
-
-            def replace_var(match):
-                var_name = match.group(1).lower()  
-                return str(placeholders_lower.get(var_name, f"{{{var_name}}}"))
-
-            return re.sub(r"\{(\w+)\}", replace_var, text or "")
-            
-
-        if welcome_type == "simple" and welcome_message:
-            await welcome_channel.send(safe_format(welcome_message))
-
-        elif welcome_type == "embed" and embed_data:
-            try:
-                embed_info = json.loads(embed_data) 
-                color_value = embed_info.get("color", None)
-
-                
-                embed_color = 0x2f3136
-
-                
-                if color_value and isinstance(color_value, str) and color_value.startswith("#"):
-                    embed_color = discord.Color(int(color_value.lstrip("#"), 16))
-                elif isinstance(color_value, int): 
-                    embed_color = discord.Color(color_value)
-
-            except (ValueError, SyntaxError, json.JSONDecodeError):
-                await ctx.send("Invalid embed data format. Please reconfigure.")
-                return
-
-            content = safe_format(embed_info.get("message", "")) or None
-            embed = discord.Embed(
-                title=safe_format(embed_info.get("title", "")),
-                description=safe_format(embed_info.get("description", "")),
-                color=embed_color
+            error = discord.Embed(
+                description=f"No welcome message has been set for {ctx.guild.name}! "
+                            "Set one with `/greet` first.",
+                color=0xFF0000,
             )
-            embed.timestamp = discord.utils.utcnow()
+            error.set_author(
+                name="Greet is not configured!",
+                icon_url="https://cdn.discordapp.com/emojis/1294218790082711553.png",
+            )
+            await self._send_ctx(ctx, embed=error, ephemeral=True)
+            return
 
+        welcome_type, welcome_message, channel_id, embed_data, auto_delete, enabled = row
+        channel = self.bot.get_channel(channel_id)
+        channel_display = channel.mention if channel else "Not set — use `/greet channel`"
+        status_display = "Enabled" if enabled else "Disabled (join messages paused)"
+        auto_delete_display = f"{auto_delete} seconds" if auto_delete else "Off"
 
-            if embed_info.get("footer_text"):
-                embed.set_footer(
-                    text=safe_format(embed_info["footer_text"]),
-                    icon_url=safe_format(embed_info.get("footer_icon", ""))
-                )
-            if embed_info.get("author_name"):
-                embed.set_author(
-                    name=safe_format(embed_info["author_name"]),
-                    icon_url=safe_format(embed_info.get("author_icon", ""))
-                )
-            if embed_info.get("thumbnail"):
-                embed.set_thumbnail(url=safe_format(embed_info["thumbnail"]))
-            if embed_info.get("image"):
-                embed.set_image(url=safe_format(embed_info["image"]))
+        if welcome_type == "embed" and embed_data:
+            config_display = "Embed"
+        elif welcome_type == "simple" and welcome_message:
+            config_display = "Simple message"
+        else:
+            config_display = "Not configured"
 
-            await welcome_channel.send(content=content, embed=embed)
+        preview_note = ""
+        if channel is None:
+            preview_note = "Preview not sent — no valid welcome channel is set."
+        elif config_display == "Not configured":
+            preview_note = "Preview not sent — no welcome message is saved."
+        else:
+            values = wc.placeholder_values(
+                ctx.author, ctx.guild, now=discord.utils.utcnow()
+            )
+            try:
+                if welcome_type == "simple":
+                    content = wc.format_placeholders(welcome_message, values)
+                    await channel.send(content=content)
+                else:
+                    cfg = wc.validate_config(json.loads(embed_data))
+                    content, embed = wc.build_welcome(cfg, values)
+                    await channel.send(content=content, embed=embed)
+                preview_note = f"Preview sent to {channel.mention}."
+            except Exception as exc:
+                log.warning("Welcome test failed for guild %s: %s", ctx.guild.id, exc)
+                preview_note = f"Preview could not be sent: {exc}"
+
+        embed = discord.Embed(
+            title="Welcome Test",
+            description=preview_note,
+            color=0x2ECC71 if "Preview sent" in preview_note else 0xFF0000,
+        )
+        embed.add_field(name="Server", value=ctx.guild.name, inline=False)
+        embed.add_field(name="Status", value=status_display, inline=False)
+        embed.add_field(name="Welcome Channel", value=channel_display, inline=False)
+        embed.add_field(name="Configuration", value=config_display, inline=False)
+        embed.add_field(name="Auto Delete", value=auto_delete_display, inline=False)
+        if not enabled:
+            embed.add_field(
+                name="Heads up",
+                value="Greetings are disabled; re-enable with `/greet enable`.",
+                inline=False,
+            )
+        embed.set_footer(text=f"Requested by {ctx.author}")
+        await self._send_ctx(ctx, embed=embed, ephemeral=True)
 
 
 

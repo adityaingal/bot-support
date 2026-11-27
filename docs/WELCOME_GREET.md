@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `/greet` | Administrator / bot owner | Opens the configuration interface (paste modal, upload instructions, help). Bare prefix `>greet` still shows command help. |
 | `/greet upload <attachment>` | Administrator / bot owner | Upload a `.js`, `.json`, or `.txt` config file (max 256 KiB). |
-| `/greet test` | Administrator / bot owner | Send the saved welcome to the configured channel as a test. |
+| `/greet test` | Administrator / bot owner | Report channel, config type, auto-delete and enabled status, then send a live preview to the configured channel. |
 | `/greet edit` | Administrator / bot owner | Legacy field-by-field editor (kept for compatibility). |
 | `/greet enable` | Administrator / bot owner | Resume join greetings without changing the saved config. |
 | `/greet disable` | Administrator / bot owner | Pause join greetings without deleting the saved config. |
