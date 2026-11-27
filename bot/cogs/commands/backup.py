@@ -16,6 +16,7 @@ from core import Cog, zyrox, Context
 from utils.emoji import SUCCESS, ERROR, TICK, CROSS, DENIED
 from utils.config import OWNER_IDS, DEV_ID
 from utils import db_backup
+from utils.access_control import _is_help_probe
 
 
 def developer_only():
@@ -25,14 +26,20 @@ def developer_only():
         if DEV_ID and str(DEV_ID).strip().isdigit():
             allowed_ids.add(int(DEV_ID))
         if ctx.author.id not in allowed_ids:
-            embed = discord.Embed(
-                title=f"{DENIED} Access Denied",
-                description="❌ This command is strictly reserved for the **Bot Developer**.",
-                color=0xFF0000
-            )
-            embed.set_footer(text=f"“{ctx.command.qualified_name}” attempted by {ctx.author}",
-                             icon_url=ctx.author.display_avatar.url)
-            await ctx.send(embed=embed)
+            # Mark first so Errors.py does not append a second generic denial.
+            ctx._access_denied_replied = True
+            # `help` probes every command with can_run(). Answering there would
+            # send one embed per developer-only subcommand and flood the
+            # channel, so stay silent during the probe but still deny the run.
+            if not _is_help_probe(ctx):
+                embed = discord.Embed(
+                    title=f"{DENIED} Access Denied",
+                    description="❌ This command is strictly reserved for the **Bot Developer**.",
+                    color=0xFF0000
+                )
+                embed.set_footer(text=f"“{ctx.command.qualified_name}” attempted by {ctx.author}",
+                                 icon_url=ctx.author.display_avatar.url)
+                await ctx.send(embed=embed)
             return False
         return True
     return commands.check(predicate)

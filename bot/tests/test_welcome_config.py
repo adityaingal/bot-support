@@ -130,9 +130,13 @@ class GreetTestCommandTests(unittest.IsolatedAsyncioTestCase):
         class Ctx:
             interaction = object()
 
+            async def defer(self, **kwargs):
+                deferred.append(kwargs)
+
             async def send(self, **kwargs):
                 sent_to_invoker.append(kwargs)
 
+        deferred = []
         ctx = Ctx()
         ctx.guild = guild
         ctx.author = author
@@ -156,6 +160,8 @@ class GreetTestCommandTests(unittest.IsolatedAsyncioTestCase):
 
         await cog.greet_test.callback(cog, ctx)
 
+        self.assertTrue(deferred)
+        self.assertTrue(deferred[0]["ephemeral"])
         self.assertEqual(len(sent_to_channel), 1)
         self.assertIn("Test Guild", sent_to_channel[0]["embed"].title)
         self.assertEqual(len(sent_to_invoker), 1)

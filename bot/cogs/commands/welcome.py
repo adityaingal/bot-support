@@ -956,6 +956,10 @@ class Welcomer(commands.Cog):
     @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
     async def greet_test(self, ctx):
         """Report every saved greet setting, then send a live preview."""
+        # Acknowledge immediately: the preview send below can take longer than
+        # Discord's 3s initial-response window, which would expire the token
+        # and show "This command is outdated".
+        await ctx.defer(ephemeral=True)
         row = await self._fetch_row(ctx.guild.id)
 
         if row is None:

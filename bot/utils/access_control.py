@@ -101,7 +101,8 @@ def _is_help_probe(ctx: commands.Context) -> bool:
     # Explicit probe flag set by HelpCommand.filter_commands (most robust).
     if getattr(ctx, "_help_probe", False):
         return True
-    help_cmd = ctx.bot.get_command("help") if ctx.bot else None
+    bot = getattr(ctx, "bot", None)
+    help_cmd = bot.get_command("help") if bot else None
     invoked = (ctx.invoked_with or "").lower()
     if help_cmd is not None:
         names = {help_cmd.name.lower(), *(a.lower() for a in help_cmd.aliases)}
