@@ -68,7 +68,6 @@ from .commands.messages import Messages
 from .commands.fastgreet import FastGreet
 from .commands.counting import Counting
 from .commands.j2c import JoinToCreate
-from .commands.ai import AI 
 from .commands.dms import StaffDMCog
 from .commands.booster import Booster
 from .commands.leveling import Leveling
@@ -95,7 +94,6 @@ from .events.greet2 import greet
 from .events.mention import Mention
 from .events.react import React
 from .events.autoreact import AutoReactListener
-from .events.ai import AIResponses 
 from .events.stickymessage import StickyMessageListener
 
 ########-------HELP-------########
@@ -117,7 +115,6 @@ from .zyrox.vanity import _vanity
 from .zyrox.inviteTracker import inviteTracker 
 from .zyrox.counting import _Counting
 from .zyrox.j2c import _J2C
-from .zyrox.ai import _ai
 from .zyrox.booster import __boost 
 from .zyrox.leveling import _leveling
 from .zyrox.sticky import _sticky
@@ -248,7 +245,6 @@ async def setup(bot: zyrox):
   await _safe_add(FastGreet)
   await _safe_add(Jail)
   await _safe_add(JoinToCreate)
-  await _safe_add(AI)
   await _safe_add(StaffDMCog)
   await _safe_add(Leveling)
   await _safe_add(StickyMessage)
@@ -284,7 +280,6 @@ async def setup(bot: zyrox):
   await _safe_add(Counting)
   await _safe_add(_Counting)
   await _safe_add(_J2C)
-  await _safe_add(_ai)
   await _safe_add(__boost)
   await _safe_add(_leveling)
   await _safe_add(_sticky)
@@ -307,7 +302,6 @@ async def setup(bot: zyrox):
   await _safe_add(AutoReactListener)
   await _safe_add(NotifCommands)
   await _safe_add(StickyMessageListener)
-  await _safe_add(AIResponses)
 
 
   await _safe_add(AntiMemberUpdate)

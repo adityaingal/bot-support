@@ -45,8 +45,6 @@ EXTRA_PRIVILEGED = frozenset({
     "autoresponder",
     "counting",
     "filter", "filter enable", "filter disable",
-    "ai activate", "ai deactivate", "ai database-clear",
-    "ai conversation-clear", "ai roleplay-enable", "ai roleplay-disable",
     "leveling blacklist", "leveling blacklist add",
     "leveling blacklist remove", "leveling blacklist list",
     "setnotif", "notify reset",

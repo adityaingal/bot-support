@@ -1,21 +1,7 @@
-API_BASE_URL: https://api.groq.com/openai/v1/
-INTERNET_ACCESS: true 
-MAX_SEARCH_RESULTS: 4 
-ALLOW_DM: true
-SMART_MENTION: true 
-MODEL_ID: mixtral-8x7b-32768
-MAX_HISTORY: 8 
-PRESENCES_CHANGE_DELAY: 8 
-AI_NSFW_CONTENT_FILTER: true 
 LANGUAGE: en 
-DEFAULT_INSTRUCTION: soniye 
+PRESENCES_CHANGE_DELAY: 8 
 
 Discord: https://discord.gg/UVRWygSpJq
-
-TRIGGER:
-  - chatbot
-  - $
-  - soniye 
 
 AUTO_SHARDING: true
 

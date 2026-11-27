@@ -633,7 +633,6 @@
         "commands.Invc",
         "commands.Media",
         "commands.afk",
-        "commands.ai",
         "commands.anti_unwl",
         "commands.anti_wl",
         "commands.antinuke",
@@ -698,7 +697,6 @@
         "commands.youtube",
         "core",
         "events.Errors",
-        "events.ai",
         "events.auto",
         "events.autoreact",
         "events.autorole",
@@ -723,7 +721,6 @@
         "moderation.unmute",
         "moderation.warn",
         "utils.config",
-        "zyrox.ai",
         "zyrox.antinuke",
         "zyrox.automod",
         "zyrox.birth",
@@ -1062,30 +1059,6 @@
         "utils.config",
         "utils.cv2",
         "utils.emoji"
-      ]
-    },
-    {
-      "path": "bot/cogs/commands/ai.py",
-      "imports": [
-        "PIL",
-        "aiohttp",
-        "aiosqlite",
-        "asyncio",
-        "datetime",
-        "discord",
-        "discord.ext",
-        "discord.ui",
-        "google.generativeai",
-        "io",
-        "logging",
-        "os",
-        "random",
-        "typing",
-        "utils.config",
-        "utils.cv2",
-        "utils.emoji",
-        "utils.paginator",
-        "utils.paginators"
       ]
     },
     {
@@ -2045,13 +2018,6 @@
       ]
     },
     {
-      "path": "bot/cogs/events/ai.py",
-      "imports": [
-        "discord",
-        "discord.ext"
-      ]
-    },
-    {
       "path": "bot/cogs/events/auto.py",
       "imports": [
         "core",
@@ -2337,14 +2303,6 @@
         "discord.ext",
         "utils.Tools",
         "utils.config",
-        "utils.emoji"
-      ]
-    },
-    {
-      "path": "bot/cogs/zyrox/ai.py",
-      "imports": [
-        "discord",
-        "discord.ext",
         "utils.emoji"
       ]
     },
