@@ -193,11 +193,22 @@ class SearchResultView(LayoutView):
                 except VoiceJoinError as e:
                     await interaction.response.send_message(e.detail, ephemeral=True)
                     return
-                except (wavelink.ChannelTimeoutException,
-                        wavelink.InvalidNodeException,
-                        discord.ClientException):
+                except wavelink.ChannelTimeoutException:
                     await interaction.response.send_message(
-                        "Couldn't connect to voice right now — try again in a few seconds.", ephemeral=True)
+                        "Couldn't connect to voice in time (30s) — the voice server "
+                        "or music node didn't respond. Try again in a few seconds.",
+                        ephemeral=True)
+                    return
+                except wavelink.InvalidNodeException:
+                    await interaction.response.send_message(
+                        "The music node isn't ready yet — try again in a few seconds. "
+                        f"({self.ctx.cog.node_status_text()})", ephemeral=True)
+                    return
+                except discord.ClientException:
+                    await interaction.response.send_message(
+                        "I'm already connected to a different voice channel. Use "
+                        "`/disconnect` first, or pick a track from the channel I'm in.",
+                        ephemeral=True)
                     return
             vc.ctx = self.ctx
 
@@ -377,7 +388,14 @@ class Music(commands.Cog):
         # a command has to say the node is not ready yet. Set before the task is
         # scheduled so it is always readable.
         self.node_state = "connecting to Lavalink"
-        self.client.loop.create_task(self.connect_nodes())
+        # Single reconnect loop. A mid-run Lavalink drop must be able to restart
+        # it without spawning a second copy (which would double-probe nodes).
+        self._node_connect_task: asyncio.Task | None = None
+        self._schedule_node_connect()
+        # A node can stay "CONNECTED" (websocket alive) while its REST API is
+        # dead, so voice joins still time out. Track rapid timeouts to reload it.
+        self._voice_timeout_streak = 0
+        self._last_voice_timeout_at = 0.0
         self.client.loop.create_task(self.monitor_inactivity())
         
         self.inactivity_timeout = 120 
@@ -401,6 +419,15 @@ class Music(commands.Cog):
             states = ", ".join(f"{n.uri}={n.status.name}" for n in nodes)
             return f"node(s) open but not ready ({states})"
         return self.node_state
+
+    def _schedule_node_connect(self, *, force: bool = False) -> None:
+        """Run exactly one connect_nodes() loop; optionally restart it."""
+        task = self._node_connect_task
+        if task is not None and not task.done():
+            if not force:
+                return
+            task.cancel()
+        self._node_connect_task = self.client.loop.create_task(self.connect_nodes())
 
     async def monitor_inactivity(self):
         while True:
@@ -435,7 +462,14 @@ class Music(commands.Cog):
         """
         self.node_state = "reloading Lavalink node..."
         pool_nodes = list(wavelink.Pool.nodes.values())
-        await wavelink.Pool.close()
+        # eject=True is important: Pool.close() leaves dead nodes registered,
+        # and a stale entry makes later Pool.connect() calls look "successful"
+        # while Pool.get_node() still has nothing usable.
+        for _dead in pool_nodes:
+            try:
+                await _dead.close(eject=True)
+            except Exception:
+                pass
         lavalink_node = getattr(self.client, "lavalink_node", None)
         if lavalink_node is not None and lavalink_node not in pool_nodes:
             pool_nodes.append(lavalink_node)
@@ -447,7 +481,7 @@ class Music(commands.Cog):
                 except Exception:
                     pass
         self.client.lavalink_node = None
-        self.client.loop.create_task(self.connect_nodes())
+        self._schedule_node_connect(force=True)
         _LOG.info("[Music] Lavalink node reload scheduled")
 
     async def clear_stuck_voice(self, guild: discord.Guild) -> None:
@@ -511,11 +545,38 @@ class Music(commands.Cog):
                         and existing.connected):
                     raise
                 last_error = e
+                _LOG.warning(
+                    "[Music] Voice join %s/%s to %s (guild %s) failed: %s: %s | %s",
+                    attempt + 1, attempts, channel.name, guild.id,
+                    type(e).__name__, e, self.node_status_text(),
+                )
+                now = asyncio.get_running_loop().time()
+                if now - self._last_voice_timeout_at > 120:
+                    self._voice_timeout_streak = 0
+                self._voice_timeout_streak += 1
+                self._last_voice_timeout_at = now
                 if attempt == attempts - 1:
+                    if self._voice_timeout_streak >= 3:
+                        # Three timeouts inside two minutes: the node is
+                        # probably half-dead even though its socket is up.
+                        streak = self._voice_timeout_streak
+                        self._voice_timeout_streak = 0
+                        _LOG.warning(
+                            "[Music] %s consecutive voice timeouts - reloading Lavalink node",
+                            streak,
+                        )
+                        asyncio.create_task(self.reload_nodes())
                     raise
                 await self.clear_stuck_voice(guild)
                 if await self.wait_for_node(timeout=5.0) is None:
-                    raise last_error
+                    # The node went away mid-join. Make sure the reconnect loop
+                    # is running instead of letting the user retry into a dead end.
+                    self._schedule_node_connect()
+                    raise VoiceJoinError(
+                        "node",
+                        "The music node dropped while I was connecting; I'm "
+                        "reconnecting it automatically. Try again in a few seconds.",
+                    )
         raise last_error
 
     async def check_inactivity(self, guild_id):
@@ -636,6 +697,7 @@ class Music(commands.Cog):
         return node.status is wavelink.NodeStatus.CONNECTED
 
     async def connect_nodes(self) -> None:
+        self._node_connect_task = asyncio.current_task()
         # wavelink builds its handshake headers from client.user (it asserts),
         # so connecting before login just fails and burns retry/backoff time
         # before audio can start.
@@ -643,6 +705,23 @@ class Music(commands.Cog):
             await self.client.wait_until_ready()
         except Exception:
             pass
+
+        # Drop nodes left behind by earlier failures. Without this a dead node
+        # stays in the Pool forever and every reconnect cycle is polluted with
+        # "connected" entries that Pool.get_node() will never select.
+        for _stale in list(wavelink.Pool.nodes.values()):
+            if _stale.status is not wavelink.NodeStatus.DISCONNECTED:
+                continue
+            try:
+                await _stale.close(eject=True)
+            except Exception:
+                pass
+            _session = getattr(_stale, "_session", None)
+            if _session is not None and not _session.closed:
+                try:
+                    await _session.close()
+                except Exception:
+                    pass
 
         env_host = os.getenv("LAVALINK_HOST")
         if env_host:
@@ -682,9 +761,9 @@ class Music(commands.Cog):
                     )
                     continue
                 # retries=0: wavelink defaults to None (retry forever), which
-                # auto-reconnects/resets the node on every drop without the
-                # lr command. With 0, a failed reconnect gives up and the node
-                # stays down until `lr` (or a bot restart) reconnects it.
+                # can spin on a dead public node. With 0, our single
+                # connect_nodes() loop owns recovery: the node_disconnected
+                # listener restarts it with fresh preflighted candidates.
                 node = wavelink.Node(uri=uri, password=pwd, retries=0)
                 # Reference kept on the bot so graceful shutdown can close the
                 # node's aiohttp session (Pool.close() does not close it).
@@ -789,12 +868,20 @@ class Music(commands.Cog):
             except VoiceJoinError as e:
                 await ctx.send(view=CV2(f"{WARNING} {e.detail}"))
                 return
-            except (wavelink.ChannelTimeoutException,
-                    wavelink.InvalidNodeException,
-                    discord.ClientException):
+            except wavelink.ChannelTimeoutException:
                 await ctx.send(view=CV2(
-                    f"{WARNING} Couldn't connect to voice right now — "
-                    "check my Connect + Speak permissions and try again."))
+                    f"{WARNING} Couldn't connect to voice in time (30s) — the voice "
+                    "server or music node didn't respond. Try again in a few seconds."))
+                return
+            except wavelink.InvalidNodeException:
+                await ctx.send(view=CV2(
+                    f"{WARNING} The music node isn't ready yet — try again in a few "
+                    f"seconds. ({self.node_status_text()})"))
+                return
+            except discord.ClientException:
+                await ctx.send(view=CV2(
+                    f"{WARNING} I'm already connected to a different voice channel. "
+                    "Use `>disconnect` first, or run `>play` from the channel I'm in."))
                 return
         vc.ctx = ctx
         
@@ -1291,12 +1378,13 @@ class Music(commands.Cog):
             return
         except wavelink.ChannelTimeoutException:
             await ctx.send(view=CV2(
-                f"{WARNING} Couldn't connect to voice in time (30s) — even after an "
-                "automatic retry. Check that I have Connect + Speak in that channel, "
-                "then try again."))
+                f"{WARNING} Couldn't connect to voice in time (30s), even after a retry. "
+                "The voice server or music node didn't respond — try again in a few seconds."))
             return
         except wavelink.InvalidNodeException:
-            await ctx.send(view=CV2(f"{WARNING} The music node disconnected — try again shortly."))
+            await ctx.send(view=CV2(
+                f"{WARNING} The music node isn't ready yet — reconnecting automatically. "
+                f"Try again in a few seconds. ({self.node_status_text()})"))
             return
         except discord.ClientException:
             # Already connected (race) or move failed — don't crash the command.
@@ -1389,11 +1477,19 @@ class Music(commands.Cog):
         # Fires on the initial connect and on every reconnect, so "no audio"
         # can be diagnosed straight from the logs.
         _LOG.info("[Music] Lavalink node ready: %s", payload.node.uri)
+        self._voice_timeout_streak = 0
+        self._last_voice_timeout_at = 0.0
 
     @commands.Cog.listener()
     async def on_wavelink_node_disconnected(self, payload: wavelink.NodeDisconnectedEventPayload):
-        # Auto-reconnect is disabled (Node retries=0). Run `lr` to reconnect.
+        # wavelink's own retries are disabled (retries=0) so a bad node cannot
+        # spin forever. Our candidate loop takes over here; otherwise every
+        # later voice join would time out until someone ran `lr` manually.
         _LOG.warning(
-            "[Music] Lavalink node disconnected: %s (auto-reconnect off — use lr to reconnect)",
+            "[Music] Lavalink node disconnected: %s — restarting automatic reconnect",
             payload.node.uri,
         )
+        self.node_state = "Lavalink node disconnected — reconnecting automatically"
+        # No force: if a connect loop is already running (e.g. reload/prune),
+        # leave it alone; its own candidate retry will pick the node back up.
+        self._schedule_node_connect()

@@ -1,5 +1,5 @@
 # Core Discord & Bot Framework
-discord.py>=2.3.2
+discord.py>=2.3.2,<3
 jishaku
 discord-ext-menus
 
@@ -27,7 +27,7 @@ PyYAML
 pytz
 chess
 mcstatus
-wavelink>=2.0.0
+wavelink>=3.5,<4
 
 # Language Tools
 deep-translator==1.11.4
