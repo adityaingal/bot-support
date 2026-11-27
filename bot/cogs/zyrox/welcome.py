@@ -29,4 +29,4 @@ class _welcome(commands.Cog):
 
     @commands.group()
     async def __Welcomer__(self, ctx: commands.Context):
-        """`greet setup` , `greet reset`, `greet channel` , `greet edit` , `greet test` , `greet config` , `greet autodeletete` , `greet`"""
+        """`greet` , `greet upload` , `greet setup` , `greet reset` , `greet channel` , `greet edit` , `greet test` , `greet config` , `greet autodelete` , `greet enable` , `greet disable`"""

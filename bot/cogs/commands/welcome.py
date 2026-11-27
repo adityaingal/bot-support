@@ -13,12 +13,127 @@
 import discord
 from utils.emoji import ICONS_CHANNEL, ICONS_PLUS, TICK, ZTICK
 from discord.ext import commands
-from discord.ui import View, Select, Button
+from discord.ui import View, Select, Button, Modal, TextInput
 import aiosqlite
 import asyncio
+import logging
 import re
 import json
 from utils.Tools import *
+from utils.db_paths import resolve_db_path
+from utils import welcome_config as wc
+from utils.welcome_config import WelcomeConfigError, MAX_MODAL_CHARS, MAX_UPLOAD_BYTES
+
+log = logging.getLogger(__name__)
+WELCOME_DB = resolve_db_path("welcome.db")
+
+
+class WelcomeConfigModal(Modal, title="Welcome Configuration"):
+    """Modal for pasting a JSON / JavaScript-object-like welcome config."""
+
+    config_text = TextInput(
+        label="JSON or JS-style configuration",
+        style=discord.TextStyle.long,
+        placeholder='{\n  "message": "Welcome {user}",\n  "title": "{server_name}"\n}',
+        required=True,
+        max_length=MAX_MODAL_CHARS,
+    )
+
+    def __init__(self, cog, ctx, existing: str = ""):
+        super().__init__(timeout=600)
+        self.cog = cog
+        self.ctx = ctx
+        self.config_text.default = existing[:MAX_MODAL_CHARS]
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.ctx.author.id:
+            await interaction.response.send_message(
+                "Only the command author can submit this configuration.", ephemeral=True
+            )
+            return
+        await self.cog._apply_config_text(interaction, self.ctx, self.config_text.value)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception):
+        log.exception("Welcome config modal failed: %r", error)
+        try:
+            await interaction.response.send_message(
+                "Could not save that configuration. Please try again.", ephemeral=True
+            )
+        except discord.InteractionResponded:
+            pass
+
+
+class WelcomeConfigView(View):
+    """Entry point with the two supported configuration methods."""
+
+    def __init__(self, cog, ctx, existing: str = ""):
+        super().__init__(timeout=600)
+        self.cog = cog
+        self.ctx = ctx
+        self.existing = existing
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.ctx.author.id:
+            await interaction.response.send_message(
+                "Only the command author can use this menu.", ephemeral=True
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="Paste JSON", style=discord.ButtonStyle.success)
+    async def paste_config(self, interaction: discord.Interaction, button: Button):
+        await interaction.response.send_modal(
+            WelcomeConfigModal(self.cog, self.ctx, self.existing)
+        )
+
+    @discord.ui.button(label="Upload File", style=discord.ButtonStyle.primary)
+    async def upload_config(self, interaction: discord.Interaction, button: Button):
+        await interaction.response.send_message(
+            "Use `/greet upload` and attach a `.js`, `.json`, or `.txt` file "
+            f"(maximum {MAX_UPLOAD_BYTES // 1024} KiB). "
+            "Discord modals cannot accept file attachments, so the upload is a slash command.",
+            ephemeral=True,
+        )
+
+    @discord.ui.button(label="Help", style=discord.ButtonStyle.secondary)
+    async def show_help(self, interaction: discord.Interaction, button: Button):
+        await interaction.response.send_message(
+            "**Welcome configuration fields**\n"
+            "message, title, description, color, footer_text, footer_icon, "
+            "author_name, author_icon, thumbnail, image\n\n"
+            "Placeholders (case-insensitive): " + ", ".join(wc.PLACEHOLDERS) + "\n\n"
+            "JSON and simple JavaScript-style objects (unquoted keys, single quotes, "
+            "comments and trailing commas) are accepted. JavaScript code is never executed.",
+            ephemeral=True,
+        )
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.danger)
+    async def cancel_config(self, interaction: discord.Interaction, button: Button):
+        for item in self.children:
+            item.disabled = True
+        await interaction.response.edit_message(
+            content="Welcome configuration cancelled.", embed=None, view=self
+        )
+
+
+class WelcomeTestView(View):
+    def __init__(self, cog, ctx):
+        super().__init__(timeout=180)
+        self.cog = cog
+        self.ctx = ctx
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.ctx.author.id:
+            await interaction.response.send_message(
+                "Only the command author can send a test.", ephemeral=True
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="Send Test", style=discord.ButtonStyle.success)
+    async def send_test(self, interaction: discord.Interaction, button: Button):
+        await self.cog._test_from_interaction(interaction, self.ctx)
+
 
 class VariableButton(Button):
     def __init__(self, author):
@@ -63,26 +178,268 @@ class Welcomer(commands.Cog):
         self.bot.loop.create_task(self._create_table())
 
     async def _create_table(self):
-        async with aiosqlite.connect("db/welcome.db") as db:
-            await db.execute("""
-            CREATE TABLE IF NOT EXISTS welcome (
-                guild_id INTEGER PRIMARY KEY,
-                welcome_type TEXT,
-                welcome_message TEXT,
-                channel_id INTEGER,
-                embed_data TEXT,
-                auto_delete_duration INTEGER
-            )
-            """)
-            await db.commit()
+        # Adds the `enabled` column to legacy databases without changing rows.
+        await asyncio.to_thread(wc.ensure_schema, WELCOME_DB)
 
-    @commands.hybrid_group(invoke_without_command=True, name="greet", help="Shows all the greet commands.")
+    async def _fetch_row(self, guild_id: int):
+        await asyncio.to_thread(wc.ensure_schema, WELCOME_DB)
+        async with aiosqlite.connect(WELCOME_DB) as db:
+            async with db.execute(
+                "SELECT welcome_type, welcome_message, channel_id, embed_data, "
+                "auto_delete_duration, enabled FROM welcome WHERE guild_id = ?",
+                (guild_id,),
+            ) as cursor:
+                return await cursor.fetchone()
+
+    async def _can_manage(self, ctx) -> bool:
+        author = getattr(ctx, "author", None) or getattr(ctx, "user", None)
+        if author is None:
+            return False
+        try:
+            if await self.bot.is_owner(author):
+                return True
+        except Exception:
+            pass
+        perms = getattr(author, "guild_permissions", None)
+        return bool(perms and perms.administrator)
+
+    @staticmethod
+    async def _send_ctx(ctx, *, content=None, embed=None, view=None, ephemeral=False):
+        if isinstance(ctx, discord.ApplicationContext):
+            return await ctx.send(
+                content=content, embed=embed, view=view, ephemeral=ephemeral
+            )
+        return await ctx.send(content=content, embed=embed, view=view)
+
+    def _parse_and_save(self, text: str, guild_id: int):
+        cfg = wc.parse_config(text)
+        wc.save_config(guild_id, cfg, WELCOME_DB)
+        return cfg
+
+    def _saved_embed(self, ctx, cfg) -> discord.Embed:
+        embed = discord.Embed(
+            title="Welcome Configuration Saved!",
+            description="Your welcome message is active and will be sent on the next join.",
+            color=0x2ECC71,
+        )
+        embed.add_field(name="Server", value=getattr(ctx.guild, "name", "Unknown"), inline=False)
+        embed.add_field(name="Configuration", value="Embed", inline=False)
+        embed.add_field(name="Status", value="Enabled", inline=False)
+        embed.add_field(name="Storage", value="welcome.db", inline=False)
+        return embed
+
+    async def _apply_config_text(self, interaction, ctx, text: str):
+        try:
+            cfg = self._parse_and_save(text, ctx.guild.id)
+        except WelcomeConfigError as exc:
+            await interaction.response.send_message(
+                f"**Configuration not saved**\n{exc}\n\nNothing was changed. "
+                "Correct the issue and submit again.",
+                ephemeral=True,
+            )
+            return
+        except Exception:
+            log.exception("Unexpected error while saving welcome configuration")
+            await interaction.response.send_message(
+                "An unexpected error occurred; nothing was changed.", ephemeral=True
+            )
+            return
+
+        await interaction.response.send_message(
+            embed=self._saved_embed(ctx, cfg),
+            view=WelcomeTestView(self, ctx),
+            ephemeral=True,
+        )
+
+    async def _test_from_interaction(self, interaction, ctx):
+        row = await self._fetch_row(ctx.guild.id)
+        if row is None:
+            await interaction.response.send_message(
+                "No welcome configuration is saved for this server.", ephemeral=True
+            )
+            return
+
+        welcome_type, welcome_message, channel_id, embed_data, _, _ = row
+        channel = self.bot.get_channel(channel_id)
+        if channel is None:
+            await interaction.response.send_message(
+                "No valid welcome channel is set. Use `/greet channel` first.",
+                ephemeral=True,
+            )
+            return
+
+        author = getattr(interaction, "user", None) or ctx.author
+        values = wc.placeholder_values(author, ctx.guild)
+
+        try:
+            if welcome_type == "simple" and welcome_message:
+                await channel.send(wc.format_placeholders(welcome_message, values))
+            elif embed_data:
+                cfg = wc.validate_config(json.loads(embed_data))
+                content, embed = wc.build_welcome(cfg, values)
+                await channel.send(content=content, embed=embed)
+            else:
+                await interaction.response.send_message(
+                    "The saved configuration has no message to send.", ephemeral=True
+                )
+                return
+        except Exception as exc:
+            log.exception("Welcome test failed for guild %s", ctx.guild.id)
+            await interaction.response.send_message(
+                f"Could not send the test: {exc}", ephemeral=True
+            )
+            return
+
+        await interaction.response.send_message(
+            f"Test welcome sent to {channel.mention}.", ephemeral=True
+        )
+
+    @commands.hybrid_group(invoke_without_command=True, name="greet", help="Opens the welcome configuration interface.")
     @blacklist_check()
     @ignore_check()
     async def greet(self, ctx: commands.Context):
-        if ctx.subcommand_passed is None:
-            await ctx.send_help(ctx.command)
-            ctx.command.reset_cooldown(ctx)
+        # Prefix users keep the original help behaviour; slash users get the
+        # advanced configuration interface.
+        if not isinstance(ctx, discord.ApplicationContext):
+            if ctx.subcommand_passed is None:
+                await ctx.send_help(ctx.command)
+                ctx.command.reset_cooldown(ctx)
+            return
+
+        if not await self._can_manage(ctx):
+            await ctx.send(
+                "You need Administrator permission (or bot owner) to configure greetings.",
+                ephemeral=True,
+            )
+            return
+
+        row = await self._fetch_row(ctx.guild.id)
+        existing = ""
+        if row is not None and row[3]:
+            try:
+                existing = wc.pretty_config(wc.validate_config(json.loads(row[3])))
+            except Exception:
+                existing = str(row[3])
+        if len(existing) > MAX_MODAL_CHARS:
+            existing = ""
+
+        embed = discord.Embed(
+            title="Welcome Configuration",
+            description=(
+                "Choose how you want to configure the welcome message for this server.\n\n"
+                "**Paste JSON** — open a popup and paste JSON or a JavaScript-style object.\n"
+                "**Upload File** — attach a `.js`, `.json`, or `.txt` file via `/greet upload`.\n\n"
+                f"Configuration over {MAX_MODAL_CHARS} characters must be uploaded as a file."
+            ),
+            color=0xFF0000,
+        )
+        await ctx.defer(ephemeral=True)
+        await ctx.followup.send(embed=embed, view=WelcomeConfigView(self, ctx, existing), ephemeral=True)
+
+    @greet.command(name="upload", help="Upload a .js, .json or .txt welcome configuration file.")
+    @blacklist_check()
+    @ignore_check()
+    @commands.has_permissions(administrator=True)
+    @commands.cooldown(1, 6, commands.BucketType.user)
+    @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
+    async def greet_upload(self, ctx, attachment: discord.Attachment):
+        try:
+            await ctx.defer(ephemeral=True)
+        except TypeError:
+            await ctx.defer()
+
+        filename = (attachment.filename or "").lower()
+        if not filename.endswith((".js", ".json", ".txt")):
+            await self._send_ctx(
+                ctx,
+                content="Unsupported file type. Attach a `.js`, `.json`, or `.txt` file.",
+                ephemeral=True,
+            )
+            return
+        if attachment.size > MAX_UPLOAD_BYTES:
+            await self._send_ctx(
+                ctx,
+                content=f"File is too large ({(attachment.size / 1024):.0f} KiB). "
+                        f"Maximum is {MAX_UPLOAD_BYTES // 1024} KiB.",
+                ephemeral=True,
+            )
+            return
+
+        data = await attachment.read()
+        if len(data) > MAX_UPLOAD_BYTES:
+            await self._send_ctx(
+                ctx, content="Uploaded file exceeded the size limit.", ephemeral=True
+            )
+            return
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            await self._send_ctx(
+                ctx, content="File must be UTF-8 encoded text.", ephemeral=True
+            )
+            return
+
+        try:
+            cfg = self._parse_and_save(text, ctx.guild.id)
+        except WelcomeConfigError as exc:
+            await self._send_ctx(
+                ctx,
+                content=f"**Configuration not saved**\n{exc}\n\nNothing was changed.",
+                ephemeral=True,
+            )
+            return
+        except Exception:
+            log.exception("Unexpected error while saving uploaded welcome configuration")
+            await self._send_ctx(
+                ctx, content="An unexpected error occurred; nothing was changed.", ephemeral=True
+            )
+            return
+
+        await self._send_ctx(
+            ctx, embed=self._saved_embed(ctx, cfg), view=WelcomeTestView(self, ctx), ephemeral=True
+        )
+
+    @greet.command(name="enable", help="Enable welcome messages for this server.")
+    @blacklist_check()
+    @ignore_check()
+    @commands.has_permissions(administrator=True)
+    @commands.cooldown(1, 6, commands.BucketType.user)
+    @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
+    async def greet_enable(self, ctx):
+        changed = await asyncio.to_thread(wc.set_enabled, ctx.guild.id, True, WELCOME_DB)
+        if not changed:
+            await self._send_ctx(
+                ctx,
+                content="No welcome configuration exists. Set one with `/greet` first.",
+                ephemeral=True,
+            )
+            return
+        embed = discord.Embed(
+            title="Welcome Messages Enabled", color=0x2ECC71,
+            description="The saved configuration will be sent to new members again.",
+        )
+        await self._send_ctx(ctx, embed=embed, ephemeral=True)
+
+    @greet.command(name="disable", help="Disable welcome messages without deleting the configuration.")
+    @blacklist_check()
+    @ignore_check()
+    @commands.has_permissions(administrator=True)
+    @commands.cooldown(1, 6, commands.BucketType.user)
+    @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
+    async def greet_disable(self, ctx):
+        changed = await asyncio.to_thread(wc.set_enabled, ctx.guild.id, False, WELCOME_DB)
+        if not changed:
+            await self._send_ctx(
+                ctx,
+                content="No welcome configuration exists. Set one with `/greet` first.",
+                ephemeral=True,
+            )
+            return
+        embed = discord.Embed(
+            title="Welcome Messages Disabled", color=0xFF0000,
+            description="Your configuration is preserved and can be re-enabled with `/greet enable`.",
+        )
+        await self._send_ctx(ctx, embed=embed, ephemeral=True)
 
     @greet.command(name="setup", help="Configures a welcome message for new members joining the server. ")
     @blacklist_check()
@@ -91,8 +448,8 @@ class Welcomer(commands.Cog):
     @commands.cooldown(1, 6, commands.BucketType.user)
     @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
     async def greet_setup(self, ctx):
-        async with aiosqlite.connect("db/welcome.db") as db:
-            async with db.execute("SELECT * FROM welcome WHERE guild_id = ?", (ctx.guild.id,)) as cursor:
+        async with aiosqlite.connect(WELCOME_DB) as db:
+            async with db.execute("SELECT 1 FROM welcome WHERE guild_id = ?", (ctx.guild.id,)) as cursor:
                 row = await cursor.fetchone()
         
         if row:
@@ -245,10 +602,17 @@ class Welcomer(commands.Cog):
 
     
     async def _save_welcome_data(self, guild_id, welcome_type, message, embed_data=None):
-        async with aiosqlite.connect("db/welcome.db") as db:
+        await asyncio.to_thread(wc.ensure_schema, WELCOME_DB)
+        async with aiosqlite.connect(WELCOME_DB) as db:
             await db.execute("""
-            INSERT OR REPLACE INTO welcome (guild_id, welcome_type, welcome_message, embed_data)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO welcome
+                (guild_id, welcome_type, welcome_message, channel_id,
+                 embed_data, auto_delete_duration, enabled)
+            VALUES (?, ?, ?, NULL, ?, NULL, 1)
+            ON CONFLICT(guild_id) DO UPDATE SET
+                welcome_type = excluded.welcome_type,
+                welcome_message = excluded.welcome_message,
+                embed_data = excluded.embed_data
             """, (guild_id, welcome_type, message, json.dumps(embed_data) if embed_data else None))
             await db.commit()
 
@@ -422,14 +786,14 @@ class Welcomer(commands.Cog):
 
     
 
-    @greet.command(name="reset", aliases=["disable"], help="Resets and deletes the current welcome configuration for the server.")
+    @greet.command(name="reset", help="Resets and deletes the current welcome configuration for the server.")
     @blacklist_check()
     @ignore_check()
     @commands.has_permissions(administrator=True)
     @commands.cooldown(1, 6, commands.BucketType.user)
     @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
     async def greet_reset(self, ctx):
-        async with aiosqlite.connect("db/welcome.db") as db:
+        async with aiosqlite.connect(WELCOME_DB) as db:
             cursor = await db.execute("SELECT 1 FROM welcome WHERE guild_id = ?", (ctx.guild.id,))
             is_set_up = await cursor.fetchone()
 
@@ -452,7 +816,7 @@ class Welcomer(commands.Cog):
                 await interaction.response.send_message("Only the command author can confirm this action.", ephemeral=True)
                 return
 
-            async with aiosqlite.connect("db/welcome.db") as db:
+            async with aiosqlite.connect(WELCOME_DB) as db:
                 await db.execute("DELETE FROM welcome WHERE guild_id = ?", (ctx.guild.id,))
                 await db.commit()
 
@@ -488,7 +852,7 @@ class Welcomer(commands.Cog):
     @commands.cooldown(1, 6, commands.BucketType.user)
     @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
     async def greet_channel(self, ctx):
-        async with aiosqlite.connect("db/welcome.db") as db:
+        async with aiosqlite.connect(WELCOME_DB) as db:
             async with db.execute("SELECT welcome_type, channel_id FROM welcome WHERE guild_id = ?", (ctx.guild.id,)) as cursor:
                 result = await cursor.fetchone()
                 welcome_message = result[0] if result else None
@@ -522,7 +886,7 @@ class Welcomer(commands.Cog):
                 selected_channel_id = int(select_menu.values[0])
                 selected_channel = ctx.guild.get_channel(selected_channel_id)
 
-                async with aiosqlite.connect("db/welcome.db") as db:
+                async with aiosqlite.connect(WELCOME_DB) as db:
                     await db.execute("UPDATE welcome SET channel_id = ? WHERE guild_id = ?", (selected_channel_id, ctx.guild.id))
                     await db.commit()
 
@@ -578,7 +942,7 @@ class Welcomer(commands.Cog):
     @commands.cooldown(1, 6, commands.BucketType.user)
     @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
     async def greet_test(self, ctx):
-        async with aiosqlite.connect("db/welcome.db") as db:
+        async with aiosqlite.connect(WELCOME_DB) as db:
             async with db.execute("SELECT welcome_type, welcome_message, channel_id, embed_data FROM welcome WHERE guild_id = ?", (ctx.guild.id,)) as cursor:
                 row = await cursor.fetchone()
 
@@ -678,12 +1042,10 @@ class Welcomer(commands.Cog):
     @commands.cooldown(1, 6, commands.BucketType.user)
     @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
     async def greet_config(self, ctx):
-        async with aiosqlite.connect("db/welcome.db") as db:
-            async with db.execute("SELECT * FROM welcome WHERE guild_id = ?", (ctx.guild.id,)) as cursor:
-                row = await cursor.fetchone()
+        row = await self._fetch_row(ctx.guild.id)
 
         if row:
-            _, welcome_type, welcome_message, channel_id, embed_data, auto_delete_duration = row
+            welcome_type, welcome_message, channel_id, embed_data, auto_delete_duration, enabled = row
             response_type = "Simple" if welcome_type == "simple" else "Embed"
 
             embed = discord.Embed(
@@ -711,6 +1073,7 @@ class Welcomer(commands.Cog):
 
             embed.add_field(name="Greet Channel", value=channel_display, inline=False)
             embed.add_field(name="Auto Delete Duration", value=auto_delete_duration, inline=False)
+            embed.add_field(name="Status", value="Enabled" if enabled else "Disabled", inline=False)
             await ctx.send(embed=embed)
         else:
             error = discord.Embed(
@@ -748,7 +1111,7 @@ class Welcomer(commands.Cog):
             return
 
         
-        async with aiosqlite.connect("db/welcome.db") as db:
+        async with aiosqlite.connect(WELCOME_DB) as db:
             await db.execute("""
             UPDATE welcome
             SET auto_delete_duration = ?
@@ -767,7 +1130,7 @@ class Welcomer(commands.Cog):
     @commands.cooldown(1, 6, commands.BucketType.user)
     @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
     async def greet_edit(self, ctx):
-        async with aiosqlite.connect("db/welcome.db") as db:
+        async with aiosqlite.connect(WELCOME_DB) as db:
             async with db.execute("SELECT welcome_type, welcome_message, embed_data FROM welcome WHERE guild_id = ?", (ctx.guild.id,)) as cursor:
                 row = await cursor.fetchone()
 
@@ -818,7 +1181,7 @@ class Welcomer(commands.Cog):
                         await ctx.send("Setup was canceled. No changes were made.")
                         return
                     await new_message.delete()
-                    async with aiosqlite.connect("db/welcome.db") as db:
+                    async with aiosqlite.connect(WELCOME_DB) as db:
                         await db.execute("UPDATE welcome SET welcome_message = ? WHERE guild_id = ?", (new_message.content, ctx.guild.id))
                         await db.commit()
 
@@ -922,7 +1285,7 @@ class Welcomer(commands.Cog):
                             else:
                                 embed_data_json[selected_option] = url_or_text
 
-                        async with aiosqlite.connect("db/welcome.db") as db:
+                        async with aiosqlite.connect(WELCOME_DB) as db:
                             await db.execute("UPDATE welcome SET embed_data = ? WHERE guild_id = ?", (json.dumps(embed_data_json), ctx.guild.id))
                             await db.commit()
 

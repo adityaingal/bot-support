@@ -1,0 +1,267 @@
+"""Tests for the advanced /greet configuration helpers.
+
+All database work happens in temporary files; the live ``welcome.db`` is never
+opened for writing.
+"""
+
+import ast
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+import unittest
+
+BOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, BOT_DIR)
+
+from utils import welcome_config as wc
+
+SAMPLE_JSON = """{
+    "message": "Welcome To {server_name} {user}!",
+    "title": "{server_name}",
+    "description": "check these out! \u2661",
+    "color": null,
+    "footer_text": "{server_membercount}",
+    "footer_icon": "{user_avatar}",
+    "author_name": "IshqCafe \u2022 Community",
+    "author_icon": "{user_avatar}",
+    "thumbnail": "{user_avatar}",
+    "image": "https://example.com/banner.png"
+}"""
+
+SAMPLE_JS = """{
+    // paste-style config, single quotes and bare keys are allowed
+    message: 'Welcome {USER} to {SERVER_NAME}!',
+    title: '{server_name}',
+    description: 'Hello there,',
+    color: 0x2f3136,
+    footer_text: '{server_membercount}',
+    footer_icon: '{user_avatar}',
+    author_name: 'IshqCafe',
+    author_icon: null,
+    thumbnail: null,
+    image: 'https://example.com/{user_id}.png',
+}"""
+
+
+class RegistrationTests(unittest.TestCase):
+    """Static checks that we did not introduce duplicate commands/listeners."""
+
+    @staticmethod
+    def _decorator_names(path):
+        with open(path, "r", encoding="utf-8") as handle:
+            tree = ast.parse(handle.read(), filename=path)
+        names = []
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.AsyncFunctionDef, ast.FunctionDef)):
+                continue
+            for decorator in node.decorator_list:
+                if not isinstance(decorator, ast.Call):
+                    continue
+                func = decorator.func
+                if isinstance(func, ast.Attribute) and func.attr == "command":
+                    for keyword in decorator.keywords:
+                        if keyword.arg == "name" and isinstance(keyword.value, ast.Constant):
+                            names.append(keyword.value.value)
+        return names
+
+    def test_greet_subcommands_are_unique_and_include_new_commands(self):
+        path = os.path.join(BOT_DIR, "cogs", "commands", "welcome.py")
+        names = self._decorator_names(path)
+        self.assertEqual(len(names), len(set(names)))
+        self.assertTrue({"upload", "enable", "disable", "reset", "test"} <= set(names))
+
+    def test_only_one_welcome_member_join_listener(self):
+        path = os.path.join(BOT_DIR, "cogs", "events", "greet2.py")
+        with open(path, "r", encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertEqual(source.count("async def on_member_join"), 1)
+
+
+class ParseValidationTests(unittest.TestCase):
+    def test_json_sample_parses_and_normalises(self):
+        cfg = wc.parse_config(SAMPLE_JSON)
+        self.assertEqual(cfg["message"], "Welcome To {server_name} {user}!")
+        self.assertEqual(cfg["title"], "{server_name}")
+        self.assertIsNone(cfg["color"])
+        self.assertEqual(cfg["image"], "https://example.com/banner.png")
+        self.assertEqual(set(cfg), set(wc.ALLOWED_FIELDS))
+
+    def test_js_object_literal_is_supported_safely(self):
+        cfg = wc.parse_config(SAMPLE_JS)
+        self.assertEqual(cfg["color"], "#2F3136")
+        self.assertEqual(cfg["message"], "Welcome {USER} to {SERVER_NAME}!")
+        self.assertIsNone(cfg["author_icon"])
+
+    def test_javascript_code_is_rejected(self):
+        with self.assertRaises(wc.WelcomeConfigError):
+            wc.parse_config("{ message: alert('x') }")
+        with self.assertRaises(wc.WelcomeConfigError):
+            wc.parse_config("{ message: process.exit(1) }")
+
+    def test_invalid_json_is_rejected(self):
+        with self.assertRaises(wc.WelcomeConfigError):
+            wc.parse_config('{"message": "hi"')
+
+    def test_invalid_url_scheme_is_rejected(self):
+        raw = json.dumps({"message": "hi", "image": "javascript:alert(1)"})
+        with self.assertRaisesRegex(wc.WelcomeConfigError, "http"):
+            wc.parse_config(raw)
+
+    def test_unknown_url_placeholder_is_rejected(self):
+        raw = json.dumps({"message": "hi", "image": "{totally_unknown}"})
+        with self.assertRaisesRegex(wc.WelcomeConfigError, "unknown placeholder"):
+            wc.parse_config(raw)
+
+    def test_invalid_color_is_rejected(self):
+        raw = json.dumps({"message": "hi", "color": "not-a-color"})
+        with self.assertRaisesRegex(wc.WelcomeConfigError, "color"):
+            wc.parse_config(raw)
+
+    def test_oversized_description_is_rejected(self):
+        raw = json.dumps({"title": "x", "description": "a" * 4097})
+        with self.assertRaisesRegex(wc.WelcomeConfigError, "4096"):
+            wc.parse_config(raw)
+
+    def test_unknown_field_is_rejected(self):
+        raw = json.dumps({"message": "hi", "typo_field": 1})
+        with self.assertRaisesRegex(wc.WelcomeConfigError, "typo_field"):
+            wc.parse_config(raw)
+
+    def test_empty_config_is_rejected(self):
+        with self.assertRaises(wc.WelcomeConfigError):
+            wc.parse_config('{"color": null}')
+
+
+class PlaceholderTests(unittest.TestCase):
+    def test_matching_is_case_insensitive_and_unknown_is_preserved(self):
+        values = {"user": "@tester", "server_name": "Test Guild"}
+        rendered = wc.format_placeholders(
+            "Hi {USER} from {Server_Name}. Unknown: {KEEP_ME}", values
+        )
+        self.assertEqual(rendered, "Hi @tester from Test Guild. Unknown: {KEEP_ME}")
+
+    def test_placeholder_values_are_built_from_member_and_guild(self):
+        class Avatar:
+            url = "https://cdn.example.com/avatar.png"
+
+        class Member:
+            mention = "@tester"
+            name = "tester"
+            id = 123
+            display_name = "Test"
+            avatar = Avatar()
+            default_avatar = Avatar()
+            created_at = None
+            joined_at = None
+
+        class Guild:
+            name = "Test Guild"
+            id = 999
+            member_count = 42
+            icon = None
+
+        values = wc.placeholder_values(Member(), Guild())
+        self.assertEqual(set(values), set(wc.PLACEHOLDERS))
+        self.assertEqual(values["server_membercount"], 42)
+        self.assertEqual(
+            values["server_icon"], "https://cdn.discordapp.com/embed/avatars/0.png"
+        )
+
+
+class DatabaseTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "welcome.db")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _seed_legacy_row(self):
+        conn = sqlite3.connect(self.db)
+        try:
+            conn.execute(
+                """CREATE TABLE welcome (
+                    guild_id INTEGER PRIMARY KEY,
+                    welcome_type TEXT,
+                    welcome_message TEXT,
+                    channel_id INTEGER,
+                    embed_data TEXT,
+                    auto_delete_duration INTEGER
+                )"""
+            )
+            conn.execute(
+                """INSERT INTO welcome VALUES (?, ?, ?, ?, ?, ?)""",
+                (111, "simple", "Old welcome", 555, None, 30),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_schema_migration_preserves_legacy_rows(self):
+        self._seed_legacy_row()
+        wc.ensure_schema(self.db)
+        conn = sqlite3.connect(self.db)
+        try:
+            columns = [row[1] for row in conn.execute("PRAGMA table_info(welcome)")]
+            self.assertIn("enabled", columns)
+            row = conn.execute(
+                "SELECT welcome_message, channel_id, auto_delete_duration, enabled "
+                "FROM welcome WHERE guild_id = ?", (111,)
+            ).fetchone()
+            self.assertEqual(row, ("Old welcome", 555, 30, 1))
+        finally:
+            conn.close()
+
+    def test_save_preserves_channel_and_autodelete_and_other_guilds(self):
+        self._seed_legacy_row()
+        wc.ensure_schema(self.db)
+        conn = sqlite3.connect(self.db)
+        try:
+            conn.execute(
+                """INSERT INTO welcome VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (222, "simple", "Other guild", 777, None, None, 1),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        cfg = wc.parse_config(SAMPLE_JSON)
+        wc.save_config(111, cfg, self.db)
+
+        conn = sqlite3.connect(self.db)
+        try:
+            row = conn.execute(
+                "SELECT welcome_type, welcome_message, channel_id, embed_data, "
+                "auto_delete_duration, enabled FROM welcome WHERE guild_id = ?", (111,)
+            ).fetchone()
+            self.assertEqual(row[0], "embed")
+            self.assertEqual(row[1], cfg["message"])
+            self.assertEqual(row[2], 555)
+            self.assertEqual(json.loads(row[3]), cfg)
+            self.assertEqual(row[4], 30)
+            self.assertEqual(row[5], 1)
+
+            other = conn.execute(
+                "SELECT welcome_message FROM welcome WHERE guild_id = ?", (222,)
+            ).fetchone()
+            self.assertEqual(other, ("Other guild",))
+        finally:
+            conn.close()
+
+    def test_set_enabled_only_touches_one_guild(self):
+        self._seed_legacy_row()
+        self.assertEqual(wc.set_enabled(111, False, self.db), 1)
+        conn = sqlite3.connect(self.db)
+        try:
+            row = conn.execute(
+                "SELECT enabled FROM welcome WHERE guild_id = ?", (111,)
+            ).fetchone()
+            self.assertEqual(row, (0,))
+        finally:
+            conn.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from core.zyrox import zyrox
 
 router = APIRouter()
+WELCOME_DB = resolve_db_path("welcome.db")
 
 
 def _welcome_embed_json(embed: Optional[WelcomeEmbedData]) -> Optional[str]:
@@ -410,7 +411,7 @@ async def get_guild_welcome(guild_id: int):
     import aiosqlite
     import json
     
-    async with aiosqlite.connect("db/welcome.db") as db:
+    async with aiosqlite.connect(WELCOME_DB) as db:
         async with db.execute("SELECT welcome_type, welcome_message, channel_id, embed_data, auto_delete_duration FROM welcome WHERE guild_id = ?", (guild_id,)) as cursor:
             row = await cursor.fetchone()
             
@@ -442,7 +443,7 @@ async def patch_guild_welcome(guild_id: int, data: WelcomeUpdate):
     import aiosqlite
     import json
     
-    async with aiosqlite.connect("db/welcome.db") as db:
+    async with aiosqlite.connect(WELCOME_DB) as db:
         # Get existing or create
         async with db.execute("SELECT welcome_type, welcome_message, channel_id, embed_data, auto_delete_duration FROM welcome WHERE guild_id = ?", (guild_id,)) as cursor:
             row = await cursor.fetchone()
@@ -709,7 +710,7 @@ async def patch_guild_autorole(guild_id: int, data: AutoRoleUpdate):
 @router.delete("/{guild_id}/welcome", summary="Delete Welcome config")
 async def delete_guild_welcome(guild_id: int):
     import aiosqlite
-    async with aiosqlite.connect("db/welcome.db") as db:
+    async with aiosqlite.connect(WELCOME_DB) as db:
         await db.execute("DELETE FROM welcome WHERE guild_id = ?", (guild_id,))
         await db.commit()
     return {"status": "success"}

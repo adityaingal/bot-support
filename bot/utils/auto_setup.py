@@ -18,7 +18,7 @@ guilds at startup + newly joined ones):
 
 - prefix     -> ">"                          (db/prefix.db)
 - antinuke   -> enabled                      (db/anti.db)
-- welcome    -> simple message               (db/welcome.db)
+- welcome    -> simple message               (db/welcome.db, enabled by default)
 - tickets    -> config + 1 category + panel  (db/ticket.db)
 - logging    -> all categories to a channel  (jsondb/logging_config.json)
 
@@ -38,11 +38,14 @@ from typing import Any, Callable, Optional
 
 import discord
 
+from utils.db_paths import resolve_db_path
+from utils.welcome_config import ensure_schema as ensure_welcome_schema
 from utils.logging_setup import get_logger
 
 _LOG = get_logger("autosetup")
 
 BOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WELCOME_DB = resolve_db_path("welcome.db")
 
 DEFAULT_PREFIX = ">"
 WELCOME_MESSAGE = "Welcome {user} to {server_name}! Glad you're here."
@@ -164,13 +167,9 @@ async def setup_guild_defaults(bot: discord.Client, guild: discord.Guild) -> dic
         if channel is None:
             results["welcome"] = "skipped (no writable channel)"
         else:
+            await asyncio.to_thread(ensure_welcome_schema, WELCOME_DB)
+
             def _welcome_op(conn: sqlite3.Connection):
-                conn.execute(
-                    "CREATE TABLE IF NOT EXISTS welcome ("
-                    "guild_id INTEGER PRIMARY KEY, welcome_type TEXT, "
-                    "welcome_message TEXT, channel_id INTEGER, "
-                    "embed_data TEXT, auto_delete_duration INTEGER)"
-                )
                 cur = conn.execute(
                     "SELECT guild_id FROM welcome WHERE guild_id = ?", (gid,)
                 )
@@ -179,12 +178,12 @@ async def setup_guild_defaults(bot: discord.Client, guild: discord.Guild) -> dic
                 conn.execute(
                     "INSERT INTO welcome "
                     "(guild_id, welcome_type, welcome_message, channel_id, "
-                    " embed_data, auto_delete_duration) "
-                    "VALUES (?, 'simple', ?, ?, NULL, NULL)",
+                    " embed_data, auto_delete_duration, enabled) "
+                    "VALUES (?, 'simple', ?, ?, NULL, NULL, 1)",
                     (gid, WELCOME_MESSAGE, channel.id),
                 )
                 return "set"
-            results["welcome"] = await asyncio.to_thread(_with_db, "db/welcome.db", _welcome_op)
+            results["welcome"] = await asyncio.to_thread(_with_db, WELCOME_DB, _welcome_op)
     except Exception as e:
         results["welcome"] = f"error: {type(e).__name__}"
         _warn(f"{guild.name}: welcome default failed: {e!r}")
