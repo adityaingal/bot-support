@@ -27,7 +27,7 @@ services:
       - key: API_ENABLED
         value: "true"
       - key: brand_name
-        value: Support
+        value: Support ♡
       - key: CREATOR_NAME
         value: OGADI
       - key: CREATOR_ID
@@ -37,7 +37,7 @@ services:
       - key: DISCORD_STATUS
         value: online
       - key: BOT_ACTIVITY
-        value: Support | >help
+        value: Support ♡ | >help
       - key: TUNNEL_ENABLED
         value: "false"
 

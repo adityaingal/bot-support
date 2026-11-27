@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 TOKEN      = os.environ.get("TOKEN")
-BRAND_NAME = os.environ.get("brand_name", "Support Web")
+BRAND_NAME = os.environ.get("brand_name", "Support ♡")
 NAME       = BRAND_NAME
 BotName    = BRAND_NAME
 

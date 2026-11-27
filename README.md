@@ -1,15 +1,10 @@
 <div align="center">
 
 ```
-███████╗██╗   ██╗██████╗  ██████╗ ██╗  ██╗
-╚══███╔╝╚██╗ ██╔╝██╔══██╗██╔═══██╗╚██╗██╔╝
-  ███╔╝  ╚████╔╝ ██████╔╝██║   ██║ ╚███╔╝ 
- ███╔╝    ╚██╔╝  ██╔══██╗██║   ██║ ██╔██╗ 
-███████╗   ██║   ██║  ██║╚██████╔╝██╔╝ ██╗
-╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝
+   ██████╗ ♡
 ```
 
-<h3>Support Web — a feature-rich Discord bot with a FastAPI-served operator dashboard</h3>
+<h3>Support ♡ — a feature-rich Discord bot with a FastAPI-served operator dashboard</h3>
 
 <a href="https://nexiohost.in"><img src="https://img.shields.io/badge/⭐%20PREMIUM%20HOSTING-NexioHost-FFD700?style=for-the-badge&labelColor=1a1a2e&color=FFD700&logoColor=FFD700"/></a>
 
@@ -32,7 +27,7 @@
 
 ## ✦ Overview
 
-Support Web is a feature-rich Discord bot with an operator dashboard for managing guild configuration. Built on `discord.py v2` and `FastAPI`; the dashboard is a same-origin static SPA served by the API.
+Support ♡ is a feature-rich Discord bot with an operator dashboard for managing guild configuration. Built on `discord.py v2` and `FastAPI`; the dashboard is a same-origin static SPA served by the API.
 
 ```
 support-web/
@@ -188,7 +183,7 @@ Copy `.env.example` to `.env` and fill in the values:
 ```env
 # ── Core ──────────────────────────────────────────────────────────
 TOKEN              = your_discord_bot_token
-brand_name         = 'Support'
+brand_name         = 'Support ♡'
 
 # ── Owner IDs (comma-separated) ───────────────────────────────────
 OWNER_IDS          = 1365657651823771719,1466133502939365437
@@ -249,7 +244,7 @@ DISCORD_CLIENT_ID             = your_discord_oauth_client_id
 DISCORD_CLIENT_SECRET         = your_discord_oauth_client_secret
 
 NEXT_PUBLIC_ADMIN_IDS         = your_discord_user_id
-NEXT_PUBLIC_BRAND_NAME        = "Support"
+NEXT_PUBLIC_BRAND_NAME        = "Support ♡"
 NEXT_PUBLIC_BRAND_NAME_WORD   = "SW"
 ```
 
@@ -386,7 +381,7 @@ the Blueprint is applied. Never put a real token in `render.yaml`, `.env`,
 | `TOKEN` | ✅ | Discord bot token. Missing/invalid → the bot logs a clear `ERROR` and exits instead of looping. |
 | `DASHBOARD_API_KEY` | ✅ (for the dashboard) | Shared secret between the bot API and the dashboard |
 | `OWNER_IDS` | optional | Comma-separated Discord user IDs |
-| `brand_name` | optional | Bot display name (`Support`) |
+| `brand_name` | optional | Bot display name (`Support ♡`) |
 | `DISCORD_STATUS` / `BOT_ACTIVITY` | optional | Presence shown by the bot |
 | `API_ENABLED` | optional | `true` starts the FastAPI backend (default `true`) |
 | `CORS_ORIGINS` | optional | Extra CORS origins, comma-separated |
@@ -595,7 +590,7 @@ Runs automatically on startup when `EMOJI_SYNC=true`:
 
 **Created by OGADI** · [Discord Server](https://discord.gg/UVRWygSpJq)
 
-<a href="https://discord.gg/UVRWygSpJq"><img src="https://img.shields.io/badge/Discord-Join_Server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Support Web Discord Server"/></a>
+<a href="https://discord.gg/UVRWygSpJq"><img src="https://img.shields.io/badge/Discord-Join_Server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Support ♡ Discord Server"/></a>
 
 <p>
   <a href="https://discord.gg/UVRWygSpJq"><img src="https://img.shields.io/badge/Discord-Join_Server-5865F2?style=for-the-badge&logo=discord&logoColor=white"/></a>

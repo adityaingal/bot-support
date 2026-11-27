@@ -419,7 +419,7 @@ async def _backup_now_locked(reason: str, force: bool, webhook_url: str) -> Dict
             {"name": "Format", "value": f"`v{BACKUP_FORMAT_VERSION}`", "inline": True},
         ],
         "footer": {
-            "text": "Support Web Database Persistence • Render Free Tier Recovery"
+            "text": "Support ♡ Database Persistence • Render Free Tier Recovery"
         },
         "timestamp": datetime.utcnow().isoformat() + "Z"
     }

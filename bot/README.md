@@ -9,7 +9,7 @@
 ╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝
 ```
 
-<h3>Support Web Bot — Python Discord Bot + FastAPI Backend</h3>
+<h3>Support ♡ Bot — Python Discord Bot + FastAPI Backend</h3>
 
 <a href="https://nexiohost.in"><img src="https://img.shields.io/badge/⭐%20PREMIUM%20HOSTING-NexioHost-FFD700?style=for-the-badge&labelColor=1a1a2e&color=FFD700&logoColor=FFD700"/></a>
 
@@ -29,7 +29,7 @@
 
 ## ✦ Overview
 
-This folder contains the Support Web Discord bot built on `discord.py v2` alongside a `FastAPI` backend that powers the web dashboard. Everything runs from a single `python CodeX.py` command.
+This folder contains the Support ♡ Discord bot built on `discord.py v2` alongside a `FastAPI` backend that powers the web dashboard. Everything runs from a single `python CodeX.py` command.
 
 ```
 bot/
@@ -176,7 +176,7 @@ Create a `.env` file (copy from `.env.example`):
 ```env
 # ── Core ──────────────────────────────────────────────────────────
 TOKEN              = your_discord_bot_token
-brand_name         = 'Support Web'
+brand_name         = 'Support ♡'
 
 # ── Owner IDs (comma-separated — no code changes needed) ──────────
 OWNER_IDS          = 1365657651823771719,1466133502939365437
@@ -330,7 +330,7 @@ python CodeX.py
 
 **Created by OGADI** · [Discord Server](https://discord.gg/UVRWygSpJq)
 
-<a href="https://discord.gg/UVRWygSpJq"><img src="https://img.shields.io/badge/Discord-Join_Server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Support Web Discord Server"/></a>
+<a href="https://discord.gg/UVRWygSpJq"><img src="https://img.shields.io/badge/Discord-Join_Server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Support ♡ Discord Server"/></a>
 
 <p>
   <a href="https://discord.gg/UVRWygSpJq"><img src="https://img.shields.io/badge/Discord-Join_Server-5865F2?style=for-the-badge&logo=discord&logoColor=white"/></a>

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Pre-flight verification script for deploying Support Web on Render.
+Pre-flight verification script for deploying Support ♡ on Render.
 Runs local checks on Python version, required modules, environment variables,
 and files needed for Render deployment.
 
@@ -28,7 +28,7 @@ def print_result(ok: bool, title: str, details: str = ""):
 
 def main():
     print("=" * 60)
-    print(" Support Web - Render Pre-Flight Deployment Check")
+    print(" Support ♡ - Render Pre-Flight Deployment Check")
     print("=" * 60)
     all_ok = True
 

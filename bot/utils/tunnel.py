@@ -11,7 +11,7 @@
 # ╚══════════════════════════════════════════════════════════════════╝
 
 """
-HTTPS Tunnel for the Support Web API — Cloudflare Tunnel via pycloudflared.
+HTTPS Tunnel for the Support ♡ API — Cloudflare Tunnel via pycloudflared.
 
 Zero manual installs. Just:
   1. pip install pycloudflared  (already in requirements.txt)

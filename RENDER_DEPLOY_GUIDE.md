@@ -1,6 +1,6 @@
-# 🚀 Easy Render Deployment Guide for Support Web
+# 🚀 Easy Render Deployment Guide for Support ♡
 
-This guide walks you through deploying **Support Web** (Discord Bot + FastAPI Backend + Next.js Dashboard) onto [Render](https://render.com) using the included `render.yaml` Blueprint.
+This guide walks you through deploying **Support ♡** (Discord Bot + FastAPI Backend + Next.js Dashboard) onto [Render](https://render.com) using the included `render.yaml` Blueprint.
 
 ---
 
