@@ -1405,23 +1405,29 @@ class Music(commands.Cog):
             return
 
         if await self.wait_for_node(timeout=5) is None:
+            # Remember the requested channel. Without this the promise "no
+            # command needed" was false: nothing queued it, so the bot only
+            # joined if the node happened to return inside the wait below.
+            self._rejoin_queue[ctx.guild.id] = (target.id, 0)
+            self._schedule_node_connect(force=True)
             await ctx.send(view=CV2(
                 f"{WARNING} The music node is down — reconnecting automatically. "
-                "I'll join your voice channel as soon as it's back."))
-            self._schedule_node_connect()
+                "I've queued your voice channel and will join it as soon as it's back."))
             if await self.wait_for_node(timeout=60) is None:
                 await ctx.send(view=CV2(
                     f"{WARNING} Still reconnecting the music node ({self.node_status_text()}). "
-                    "I'll keep trying — no command needed."))
+                    "Your channel is queued — I'll join automatically, no command needed."))
                 return
 
         try:
             if vc and vc.connected:
                 # Connected elsewhere in this guild — move instead of reconnecting.
                 await vc.move_to(target)
+                self._rejoin_queue.pop(ctx.guild.id, None)
                 await ctx.send(view=CV2("Moved to your voice channel."))
             else:
                 await self.join_voice(target)
+                self._rejoin_queue.pop(ctx.guild.id, None)
                 await ctx.send(view=CV2("Joined the voice channel."))
         except VoiceJoinError as e:
             await ctx.send(view=CV2(f"{WARNING} {e.detail}"))

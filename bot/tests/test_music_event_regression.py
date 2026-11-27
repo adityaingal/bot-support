@@ -46,5 +46,70 @@ class MusicTrackEndTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls, [payload])
 
 
+class MusicJoinQueueTests(unittest.IsolatedAsyncioTestCase):
+    """`join` must queue the channel when Lavalink is down."""
+
+    async def test_join_queues_channel_when_node_is_down(self):
+        cog = Music.__new__(Music)
+        cog._rejoin_queue = {}
+        cog.node_state = "disconnected"
+        scheduled = []
+        cog._schedule_node_connect = lambda **kwargs: scheduled.append(kwargs)
+        cog.wait_for_node = self._down
+
+        guild = SimpleNamespace(id=77)
+        channel = SimpleNamespace(id=55, guild=guild)
+        sends = []
+
+        class Ctx:
+            async def send(self, **kwargs):
+                sends.append(kwargs)
+
+        ctx = Ctx()
+        ctx.author = SimpleNamespace(voice=SimpleNamespace(channel=channel))
+        ctx.voice_client = None
+        ctx.guild = guild
+
+        await cog.join.callback(cog, ctx)
+
+        self.assertEqual(cog._rejoin_queue, {77: (55, 0)})
+        self.assertEqual(scheduled, [{"force": True}])
+        self.assertEqual(len(sends), 2)
+
+    async def test_join_clears_queue_after_successful_join(self):
+        cog = Music.__new__(Music)
+        cog._rejoin_queue = {77: (55, 0)}
+        cog.wait_for_node = self._up
+
+        async def fake_join_voice(target):
+            return None
+
+        cog.join_voice = fake_join_voice
+
+        guild = SimpleNamespace(id=77)
+        channel = SimpleNamespace(id=55, guild=guild)
+        sends = []
+
+        class Ctx:
+            async def send(self, **kwargs):
+                sends.append(kwargs)
+
+        ctx = Ctx()
+        ctx.author = SimpleNamespace(voice=SimpleNamespace(channel=channel))
+        ctx.voice_client = None
+        ctx.guild = guild
+
+        await cog.join.callback(cog, ctx)
+
+        self.assertEqual(cog._rejoin_queue, {})
+        self.assertEqual(len(sends), 1)
+
+    async def _down(self, *args, **kwargs):
+        return None
+
+    async def _up(self, *args, **kwargs):
+        return object()
+
+
 if __name__ == "__main__":
     unittest.main()
