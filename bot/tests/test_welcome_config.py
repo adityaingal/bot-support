@@ -79,6 +79,50 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(source.count("async def on_member_join"), 1)
 
 
+class HybridContextTests(unittest.IsolatedAsyncioTestCase):
+    """Hybrid commands get commands.Context, not a nonexistent ApplicationContext."""
+
+    async def test_send_ctx_with_prefix_context(self):
+        from cogs.commands.welcome import Welcomer
+
+        calls = []
+
+        class PrefixCtx:
+            interaction = None
+
+            async def send(self, **kwargs):
+                calls.append(kwargs)
+
+        await Welcomer._send_ctx(PrefixCtx(), content="hi", ephemeral=True)
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("ephemeral", calls[0])
+
+    async def test_send_ctx_with_slash_context(self):
+        from cogs.commands.welcome import Welcomer
+
+        calls = []
+
+        class SlashCtx:
+            interaction = object()
+
+            async def send(self, **kwargs):
+                calls.append(kwargs)
+
+        await Welcomer._send_ctx(SlashCtx(), content="hi", ephemeral=True)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0]["ephemeral"])
+
+    def test_no_invalid_applicationcontext_reference(self):
+        path = os.path.join(BOT_DIR, "cogs", "commands", "welcome.py")
+        with open(path, "r", encoding="utf-8") as handle:
+            source = handle.read()
+        code = "\n".join(
+            line for line in source.splitlines() if not line.strip().startswith("#")
+        )
+        self.assertNotIn("ApplicationContext", code)
+        self.assertNotIn("ctx.followup", code)
+
+
 class ParseValidationTests(unittest.TestCase):
     def test_json_sample_parses_and_normalises(self):
         cfg = wc.parse_config(SAMPLE_JSON)

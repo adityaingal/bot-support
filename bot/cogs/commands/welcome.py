@@ -205,7 +205,9 @@ class Welcomer(commands.Cog):
 
     @staticmethod
     async def _send_ctx(ctx, *, content=None, embed=None, view=None, ephemeral=False):
-        if isinstance(ctx, discord.ApplicationContext):
+        # discord.py 2.x has no `discord.ApplicationContext`; hybrid commands
+        # receive commands.Context with `.interaction` set for slash calls.
+        if getattr(ctx, "interaction", None) is not None:
             return await ctx.send(
                 content=content, embed=embed, view=view, ephemeral=ephemeral
             )
@@ -299,8 +301,9 @@ class Welcomer(commands.Cog):
     @ignore_check()
     async def greet(self, ctx: commands.Context):
         # Prefix users keep the original help behaviour; slash users get the
-        # advanced configuration interface.
-        if not isinstance(ctx, discord.ApplicationContext):
+        # advanced configuration interface. Hybrid commands receive a
+        # commands.Context with `.interaction` set for slash invocations.
+        if getattr(ctx, "interaction", None) is None:
             if ctx.subcommand_passed is None:
                 await ctx.send_help(ctx.command)
                 ctx.command.reset_cooldown(ctx)
@@ -334,7 +337,10 @@ class Welcomer(commands.Cog):
             color=0xFF0000,
         )
         await ctx.defer(ephemeral=True)
-        await ctx.followup.send(embed=embed, view=WelcomeConfigView(self, ctx, existing), ephemeral=True)
+        # Context.send routes to the interaction followup once deferred.
+        await ctx.send(
+            embed=embed, view=WelcomeConfigView(self, ctx, existing), ephemeral=True
+        )
 
     @greet.command(name="upload", help="Upload a .js, .json or .txt welcome configuration file.")
     @blacklist_check()
