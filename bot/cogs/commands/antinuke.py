@@ -22,43 +22,6 @@ from utils.config import *
 from utils.owner_bypass import dev_bypass
 
 
-# Role identity must not depend on the brand name: renaming the bot created a
-# second "Supreme" role on every server instead of reusing the existing one.
-SUPREME_ROLE_NAMES = ("Support ♡ Supreme™", "Support Supreme™")
-
-
-def supreme_roles(roles):
-  """Return every bot-role created by antinuke, highest position first."""
-  return sorted(
-    (role for role in roles if getattr(role, "name", None) in SUPREME_ROLE_NAMES),
-    key=lambda role: role.position,
-    reverse=True,
-  )
-
-
-def pick_supreme_role(roles, bot_member):
-  """Pick the highest Supreme role the bot can actually assign to itself.
-
-  Discord refuses to add a role that sits at or above the bot's own top role,
-  so blindly picking the highest duplicate caused "no perms" on setup.
-  """
-  existing = supreme_roles(roles)
-  if not existing:
-    return None, []
-
-  bot_top = getattr(bot_member, "top_role", None)
-  if bot_top is None:
-    return existing[0], existing[1:]
-
-  usable = [
-    role for role in existing
-    if role.id == bot_top.id or role.position < bot_top.position
-  ]
-  if not usable:
-    return None, existing
-
-  role = usable[0]
-  return role, [item for item in existing if item.id != role.id]
 
 
 class Antinuke(commands.Cog):
@@ -165,31 +128,16 @@ class Antinuke(commands.Cog):
         await setup_message.edit(view=view)
         
         try:
-          existing = supreme_roles(ctx.guild.roles)
-          role, duplicates = pick_supreme_role(ctx.guild.roles, ctx.guild.me)
-          if role is None and not existing:
+          role = discord.utils.get(ctx.guild.roles, name=f"{BRAND_NAME} Supreme™")
+          if role is None:
             role = await ctx.guild.create_role(
-              name=SUPREME_ROLE_NAMES[0],
+              name=f"{BRAND_NAME} Supreme™",
               color=0xFF0000,
               permissions=discord.Permissions(administrator=True),
               hoist=False,
               mentionable=False,
               reason="Antinuke setup Role Creation"
             )
-          elif role is None:
-            view = CV2(
-              "Antinuke Setup",
-              f"{CROSS} | **Your existing Supreme role is above my highest role. "
-              "Please move it below my role, then run `antinuke enable` again.**"
-            )
-            await setup_message.edit(view=view)
-            return
-
-          for duplicate in duplicates:
-            try:
-              await duplicate.delete(reason=f"{BRAND_NAME} antinuke: remove duplicate bot role")
-            except (discord.Forbidden, discord.HTTPException):
-              pass
           await ctx.guild.me.add_roles(role)
         except discord.Forbidden:
           view = CV2("Antinuke Setup", f"{CROSS} | **Uh oh! I don't Have perms to enable antinuke**.")
@@ -209,12 +157,7 @@ class Antinuke(commands.Cog):
         await setup_message.edit(view=view)
 
         try:
-          # Never demote the bot's own top role. It is already as high as
-          # Discord lets us place it; moving it down made moderation fail.
-          if role.id != ctx.guild.me.top_role.id:
-            await ctx.guild.edit_role_positions(
-              positions={role: max(1, ctx.guild.me.top_role.position - 1)}
-            )
+          await ctx.guild.edit_role_positions(positions={role: max(1, ctx.guild.me.top_role.position - 1)})
         except discord.Forbidden:
           view = CV2("Antinuke Setup", f"{CROSS} | Ops! I don't have sufficient perms to move role.")
           await setup_message.edit(view=view)
@@ -262,7 +205,7 @@ class Antinuke(commands.Cog):
           build_container(
             TextDisplay(f"**{ZSETTINGS} Security Settings For {ctx.guild.name}**"),
             Separator(visible=True),
-            TextDisplay("Tip: For optimal functionality, please ensure that my role has **Administration** permissions and stays as high as possible in the roles list."),
+            TextDisplay("Tip: For optimal functionality, please ensure that my role has **Administration** permissions and is positioned at the **Top** of the roles list."),
             Separator(visible=True),
             TextDisplay(f"**Modules Enabled**\n{modules}"),
             Separator(visible=True),
