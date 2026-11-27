@@ -19,6 +19,7 @@ import asyncio
 import logging
 import re
 import json
+from typing import Optional
 from utils.Tools import *
 from utils.db_paths import resolve_db_path
 from utils import welcome_config as wc
@@ -348,11 +349,17 @@ class Welcomer(commands.Cog):
     @commands.has_permissions(administrator=True)
     @commands.cooldown(1, 6, commands.BucketType.user)
     @commands.max_concurrency(1, per=commands.BucketType.default, wait=False)
-    async def greet_upload(self, ctx, attachment: discord.Attachment):
-        try:
-            await ctx.defer(ephemeral=True)
-        except TypeError:
-            await ctx.defer()
+    async def greet_upload(self, ctx, attachment: Optional[discord.Attachment] = None):
+        await ctx.defer(ephemeral=True)
+
+        if attachment is None:
+            await self._send_ctx(
+                ctx,
+                content="Attach a `.js`, `.json`, or `.txt` configuration file when "
+                        "running this command, e.g. `/greet upload`.",
+                ephemeral=True,
+            )
+            return
 
         filename = (attachment.filename or "").lower()
         if not filename.endswith((".js", ".json", ".txt")):

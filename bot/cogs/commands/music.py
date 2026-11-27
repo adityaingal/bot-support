@@ -1516,6 +1516,10 @@ class Music(commands.Cog):
     @commands.Cog.listener()
     async def on_wavelink_track_end(self, payload: wavelink.TrackEndEventPayload):
         player = payload.player
+        if player is None:
+            # Stale/duplicate end events arrive with no player after a node
+            # reconnect or disconnect; there is nothing to clean up.
+            return
         voice_channel = player.channel
 
         if voice_channel:

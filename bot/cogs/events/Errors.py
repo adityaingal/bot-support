@@ -55,6 +55,11 @@ class Errors(Cog):
       print(f"[cloudbreaker] Command {ctx.command} suppressed: {error}", flush=True)
       return
 
+    if isinstance(error, commands.MissingRequiredAttachment):
+      await ctx.reply("Attach a file to use this command (for example `/greet upload`).", delete_after=10)
+      ctx.command.reset_cooldown(ctx)
+      return
+
     if isinstance(error, commands.MissingRequiredArgument):
       await ctx.send_help(ctx.command)
       ctx.command.reset_cooldown(ctx)

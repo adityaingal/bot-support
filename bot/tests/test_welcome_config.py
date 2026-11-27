@@ -112,6 +112,36 @@ class HybridContextTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0]["ephemeral"])
 
+    async def test_upload_without_attachment_is_a_clean_message(self):
+        from types import SimpleNamespace
+        from cogs.commands.welcome import Welcomer
+
+        class FakeLoop:
+            def create_task(self, coro):
+                coro.close()
+
+        class FakeBot:
+            loop = FakeLoop()
+
+        cog = Welcomer(FakeBot())
+        sends = []
+
+        class Ctx:
+            interaction = object()
+            guild = SimpleNamespace(id=1)
+
+            async def defer(self, **kwargs):
+                pass
+
+            async def send(self, **kwargs):
+                sends.append(kwargs)
+
+        await cog.greet_upload.callback(cog, Ctx(), None)
+
+        self.assertEqual(len(sends), 1)
+        self.assertIn("Attach a", sends[0]["content"])
+        self.assertTrue(sends[0]["ephemeral"])
+
     def test_no_invalid_applicationcontext_reference(self):
         path = os.path.join(BOT_DIR, "cogs", "commands", "welcome.py")
         with open(path, "r", encoding="utf-8") as handle:
