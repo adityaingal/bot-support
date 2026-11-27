@@ -22,6 +22,18 @@ from utils.config import *
 from utils.owner_bypass import dev_bypass
 
 
+# Role identity must not depend on the brand name: renaming the bot created a
+# second "Supreme" role on every server instead of reusing the existing one.
+SUPREME_ROLE_NAMES = ("Support ♡ Supreme™", "Support Supreme™")
+
+
+def supreme_roles(roles):
+  """Return every bot-role created by antinuke, highest position first."""
+  return sorted(
+    (role for role in roles if getattr(role, "name", None) in SUPREME_ROLE_NAMES),
+    key=lambda role: role.position,
+    reverse=True,
+  )
 
 
 class Antinuke(commands.Cog):
@@ -128,10 +140,19 @@ class Antinuke(commands.Cog):
         await setup_message.edit(view=view)
         
         try:
-          role = discord.utils.get(ctx.guild.roles, name=f"{BRAND_NAME} Supreme™")
-          if role is None:
+          existing = supreme_roles(ctx.guild.roles)
+          if existing:
+            # Reuse the highest existing bot role. Brand renames must never
+            # create a second Supreme role on the same guild.
+            role = existing[0]
+            for duplicate in existing[1:]:
+              try:
+                await duplicate.delete(reason=f"{BRAND_NAME} antinuke: remove duplicate bot role")
+              except (discord.Forbidden, discord.HTTPException):
+                pass
+          else:
             role = await ctx.guild.create_role(
-              name=f"{BRAND_NAME} Supreme™",
+              name=SUPREME_ROLE_NAMES[0],
               color=0xFF0000,
               permissions=discord.Permissions(administrator=True),
               hoist=False,
@@ -157,7 +178,12 @@ class Antinuke(commands.Cog):
         await setup_message.edit(view=view)
 
         try:
-          await ctx.guild.edit_role_positions(positions={role: max(1, ctx.guild.me.top_role.position - 1)})
+          # Never demote the bot's own top role. It is already as high as
+          # Discord lets us place it; moving it down made moderation fail.
+          if role.id != ctx.guild.me.top_role.id:
+            await ctx.guild.edit_role_positions(
+              positions={role: max(1, ctx.guild.me.top_role.position - 1)}
+            )
         except discord.Forbidden:
           view = CV2("Antinuke Setup", f"{CROSS} | Ops! I don't have sufficient perms to move role.")
           await setup_message.edit(view=view)
@@ -205,7 +231,7 @@ class Antinuke(commands.Cog):
           build_container(
             TextDisplay(f"**{ZSETTINGS} Security Settings For {ctx.guild.name}**"),
             Separator(visible=True),
-            TextDisplay("Tip: For optimal functionality, please ensure that my role has **Administration** permissions and is positioned at the **Top** of the roles list."),
+            TextDisplay("Tip: For optimal functionality, please ensure that my role has **Administration** permissions and stays as high as possible in the roles list."),
             Separator(visible=True),
             TextDisplay(f"**Modules Enabled**\n{modules}"),
             Separator(visible=True),

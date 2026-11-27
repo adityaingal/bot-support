@@ -212,7 +212,15 @@ def top_check():
         if not topcheck_enabled:
             return True
 
-        if ctx.author != ctx.guild.owner and ctx.author.top_role.position <= ctx.guild.me.top_role.position:
+        # Administrators and the server owner are trusted explicitly; they
+        # should not be blocked just because their role sits below the bot's.
+        if (
+            ctx.author == ctx.guild.owner
+            or getattr(ctx.author.guild_permissions, "administrator", False)
+        ):
+            return True
+
+        if ctx.author.top_role.position <= ctx.guild.me.top_role.position:
             embed = discord.Embed(
                 title=f"{DENIED} Access Denied", 
                 description="Your top role must be at a **higher** position than my top role.",
