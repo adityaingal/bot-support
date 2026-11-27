@@ -10,7 +10,11 @@ from unittest.mock import AsyncMock, patch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils import Tools
-from cogs.commands.antinuke import SUPREME_ROLE_NAMES, supreme_roles
+from cogs.commands.antinuke import (
+    SUPREME_ROLE_NAMES,
+    pick_supreme_role,
+    supreme_roles,
+)
 
 
 def _run(coro):
@@ -37,6 +41,26 @@ class SupremeRoleTests(unittest.TestCase):
         self.assertEqual(
             supreme_roles([_role("Admin", 5, 1), _role("Members", 2, 2)]), []
         )
+
+    def test_picks_manageable_role_not_the_one_above_bot(self):
+        roles = [
+            _role("Support Supreme™", 12, 1),   # above bot's top role
+            _role("Support ♡ Supreme™", 6, 2),  # manageable
+            _role("Members", 2, 3),
+        ]
+        bot = SimpleNamespace(top_role=_role("Bot Admin", 9, 4))
+        role, duplicates = pick_supreme_role(roles, bot)
+
+        self.assertEqual(role.id, 2)
+        self.assertEqual([item.id for item in duplicates], [1])
+
+    def test_unmanageable_existing_role_is_reported_not_recreated(self):
+        roles = [_role("Support Supreme™", 12, 1)]
+        bot = SimpleNamespace(top_role=_role("Bot Admin", 9, 4))
+        role, duplicates = pick_supreme_role(roles, bot)
+
+        self.assertIsNone(role)
+        self.assertEqual([item.id for item in duplicates], [1])
 
 
 class TopCheckTests(unittest.TestCase):
