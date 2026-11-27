@@ -396,6 +396,9 @@ class Music(commands.Cog):
         # dead, so voice joins still time out. Track rapid timeouts to reload it.
         self._voice_timeout_streak = 0
         self._last_voice_timeout_at = 0.0
+        # guild_id -> (channel_id, retries): voice sessions that were live when
+        # the node dropped. Rejoined automatically once a node is ready again.
+        self._rejoin_queue: dict[int, tuple[int, int]] = {}
         self.client.loop.create_task(self.monitor_inactivity())
         
         self.inactivity_timeout = 120 
@@ -432,8 +435,16 @@ class Music(commands.Cog):
     async def monitor_inactivity(self):
         while True:
             for guild in self.client.guilds:
-                await self.check_inactivity(guild.id) 
-            await asyncio.sleep(60) 
+                await self.check_inactivity(guild.id)
+            # Safety net: a queued rejoin may be added after the ready event
+            # fired, so retry on the next tick while a node is available.
+            if self._rejoin_queue:
+                try:
+                    wavelink.Pool.get_node()
+                    await self.restore_voice_sessions()
+                except Exception:
+                    pass
+            await asyncio.sleep(60)
 
     async def wait_for_node(self, timeout: float = 15.0):
         """Wait until a Lavalink node in the Pool reaches CONNECTED state.
@@ -509,6 +520,29 @@ class Music(commands.Cog):
             pass
         await asyncio.sleep(1.0)
 
+    async def restore_voice_sessions(self) -> None:
+        """Rejoin voice channels that were live before the node dropped."""
+        targets = dict(self._rejoin_queue)
+        self._rejoin_queue.clear()
+        for guild_id, (channel_id, tries) in targets.items():
+            channel = self.client.get_channel(channel_id)
+            if channel is None:
+                continue
+            try:
+                await self.clear_stuck_voice(channel.guild)
+                await self.join_voice(channel, attempts=2)
+                _LOG.info(
+                    "[Music] Auto-rejoined voice channel %s (guild %s) after node recovery",
+                    channel.name, guild_id,
+                )
+            except Exception as e:
+                if tries < 3:
+                    self._rejoin_queue[guild_id] = (channel_id, tries + 1)
+                _LOG.warning(
+                    "[Music] Auto-rejoin failed for guild %s (%s): %s: %s",
+                    guild_id, channel.name, type(e).__name__, e,
+                )
+
     async def join_voice(self, channel, *, attempts: int = 2):
         """Connect a wavelink Player to ``channel``.
 
@@ -566,16 +600,18 @@ class Music(commands.Cog):
                             streak,
                         )
                         asyncio.create_task(self.reload_nodes())
+                        self._rejoin_queue[guild.id] = (channel.id, 0)
                     raise
                 await self.clear_stuck_voice(guild)
                 if await self.wait_for_node(timeout=5.0) is None:
-                    # The node went away mid-join. Make sure the reconnect loop
-                    # is running instead of letting the user retry into a dead end.
+                    # The node went away mid-join. Queue this channel so it is
+                    # joined automatically once a healthy node is back.
                     self._schedule_node_connect()
+                    self._rejoin_queue[guild.id] = (channel.id, 0)
                     raise VoiceJoinError(
                         "node",
-                        "The music node dropped while I was connecting; I'm "
-                        "reconnecting it automatically. Try again in a few seconds.",
+                        "The music node dropped — reconnecting automatically. "
+                        "I'll join this voice channel as soon as it's back; no command needed.",
                     )
         raise last_error
 
@@ -860,9 +896,16 @@ class Music(commands.Cog):
 
         vc = ctx.voice_client
         if vc is None or not vc.connected:
-            if await self.wait_for_node() is None:
-                await ctx.send(view=CV2(f"{WARNING} The music node isn't ready yet — try again in a few seconds. ({self.node_status_text()})"))
-                return
+            if await self.wait_for_node(timeout=5) is None:
+                await ctx.send(view=CV2(
+                    f"{WARNING} The music node is down — reconnecting automatically. "
+                    "I'll join and play as soon as it's back."))
+                self._schedule_node_connect()
+                if await self.wait_for_node(timeout=60) is None:
+                    await ctx.send(view=CV2(
+                        f"{WARNING} Still reconnecting the music node ({self.node_status_text()}). "
+                        "I'll keep trying — no command needed."))
+                    return
             try:
                 vc = await self.join_voice(ctx.author.voice.channel)
             except VoiceJoinError as e:
@@ -1361,9 +1404,16 @@ class Music(commands.Cog):
             await ctx.send(view=CV2("I'm already connected to this voice channel."))
             return
 
-        if await self.wait_for_node() is None:
-            await ctx.send(view=CV2(f"{WARNING} The music node isn't ready yet — try again in a few seconds. ({self.node_status_text()})"))
-            return
+        if await self.wait_for_node(timeout=5) is None:
+            await ctx.send(view=CV2(
+                f"{WARNING} The music node is down — reconnecting automatically. "
+                "I'll join your voice channel as soon as it's back."))
+            self._schedule_node_connect()
+            if await self.wait_for_node(timeout=60) is None:
+                await ctx.send(view=CV2(
+                    f"{WARNING} Still reconnecting the music node ({self.node_status_text()}). "
+                    "I'll keep trying — no command needed."))
+                return
 
         try:
             if vc and vc.connected:
@@ -1479,15 +1529,23 @@ class Music(commands.Cog):
         _LOG.info("[Music] Lavalink node ready: %s", payload.node.uri)
         self._voice_timeout_streak = 0
         self._last_voice_timeout_at = 0.0
+        if self._rejoin_queue:
+            asyncio.create_task(self.restore_voice_sessions())
 
     @commands.Cog.listener()
     async def on_wavelink_node_disconnected(self, payload: wavelink.NodeDisconnectedEventPayload):
         # wavelink's own retries are disabled (retries=0) so a bad node cannot
         # spin forever. Our candidate loop takes over here; otherwise every
         # later voice join would time out until someone ran `lr` manually.
+        # Remember every voice session that was live, so it can be rejoined
+        # automatically when a healthy node comes back.
+        for vc in list(self.client.voice_clients):
+            channel = getattr(vc, "channel", None)
+            if channel is not None and getattr(vc, "guild", None) is not None:
+                self._rejoin_queue[vc.guild.id] = (channel.id, 0)
         _LOG.warning(
-            "[Music] Lavalink node disconnected: %s — restarting automatic reconnect",
-            payload.node.uri,
+            "[Music] Lavalink node disconnected: %s — restarting automatic reconnect (%s voice session(s) queued)",
+            payload.node.uri, len(self._rejoin_queue),
         )
         self.node_state = "Lavalink node disconnected — reconnecting automatically"
         # No force: if a connect loop is already running (e.g. reload/prune),
