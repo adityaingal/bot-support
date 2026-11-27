@@ -13,6 +13,7 @@
 import os
 import json
 import random
+import hashlib
 import discord
 from utils.emoji import FORWARD, ICONLOAD, ICONS_MUSIC, ICONS_PAUSE, ICONS_WARNING_ALT1, MUSICSTOP_ICONS, MUSIC_ALT1, MUTE, REWIND, REWIND_ALT1, SHUFFLE, SKIP, TICK, WARNING, ZMUSICPAUSE, ZPLUS, ZUNMUTE
 from discord.ext import commands, tasks
@@ -399,8 +400,13 @@ class Music(commands.Cog):
         # guild_id -> (channel_id, retries): voice sessions that were live when
         # the node dropped. Rejoined automatically once a node is ready again.
         self._rejoin_queue: dict[int, tuple[int, int]] = {}
+        self._last_health_reconnect = 0.0
         self.client.loop.create_task(self.monitor_inactivity())
-        
+        # A silently dead node may not dispatch `node_disconnected`. This
+        # watchdog notices "no usable node" within seconds instead of waiting
+        # for the next voice timeout or manual `lr`.
+        self._health_task = self.client.loop.create_task(self.monitor_lavalink_health())
+
         self.inactivity_timeout = 120 
         self.player_inactivity = {}  
 
@@ -417,11 +423,45 @@ class Music(commands.Cog):
         nodes = list(wavelink.Pool.nodes.values())
         connected = [n for n in nodes if n.status is wavelink.NodeStatus.CONNECTED]
         if connected:
-            return f"connected to {connected[0].uri}"
+            standby = len(connected) - 1
+            suffix = f" (+{standby} standby)" if standby else ""
+            return f"connected to {connected[0].uri}{suffix}"
         if nodes:
             states = ", ".join(f"{n.uri}={n.status.name}" for n in nodes)
             return f"node(s) open but not ready ({states})"
         return self.node_state
+
+    @staticmethod
+    def _node_identifier(uri: str) -> str:
+        """Stable Pool identifier so reconnects replace, not duplicate, a node."""
+        digest = hashlib.sha1(uri.rstrip("/").encode("utf-8")).hexdigest()[:12]
+        return f"lava-{digest}"
+
+    @staticmethod
+    def _connected_uris() -> set[str]:
+        return {
+            node.uri.rstrip("/")
+            for node in wavelink.Pool.nodes.values()
+            if node.status is wavelink.NodeStatus.CONNECTED
+        }
+
+    @staticmethod
+    def _reconnect_delay() -> float:
+        """Short retry by default; configurable, clamped to avoid hot loops."""
+        try:
+            delay = float(os.getenv("LAVALINK_RECONNECT_DELAY", "5"))
+        except (TypeError, ValueError):
+            delay = 5.0
+        return max(2.0, min(30.0, delay))
+
+    @staticmethod
+    def _target_node_count() -> int:
+        """Primary plus up to two standby nodes for instant failover."""
+        try:
+            standby = int(os.getenv("LAVALINK_STANDBY_NODES", "1"))
+        except (TypeError, ValueError):
+            standby = 1
+        return max(1, min(3, 1 + max(0, standby)))
 
     def _schedule_node_connect(self, *, force: bool = False) -> None:
         """Run exactly one connect_nodes() loop; optionally restart it."""
@@ -446,6 +486,41 @@ class Music(commands.Cog):
                     pass
             await asyncio.sleep(60)
 
+    async def _check_lavalink_health(self) -> bool:
+        """Force a fast reconnect if no usable node exists and none is pending.
+
+        Returns True when the system is healthy or already recovering. This is
+        split out of the loop so the decision is directly testable.
+        """
+        try:
+            wavelink.Pool.get_node()
+            return True
+        except Exception:
+            pass
+
+        task = self._node_connect_task
+        if task is not None and not task.done():
+            # The reconnect loop is already probing; don't restart it every
+            # tick or it would never finish a candidate scan.
+            return True
+
+        now = asyncio.get_running_loop().time()
+        if now - self._last_health_reconnect < 10:
+            return True
+        self._last_health_reconnect = now
+        self.node_state = "health check: no usable Lavalink node — reconnecting"
+        _LOG.warning("[Music] Health check found no usable Lavalink node - reconnecting now")
+        self._schedule_node_connect(force=True)
+        return False
+
+    async def monitor_lavalink_health(self):
+        while True:
+            await asyncio.sleep(5)
+            try:
+                await self._check_lavalink_health()
+            except Exception as exc:
+                _LOG.debug("[Music] Health check skipped: %s: %s", type(exc).__name__, exc)
+
     async def wait_for_node(self, timeout: float = 15.0):
         """Wait until a Lavalink node in the Pool reaches CONNECTED state.
 
@@ -466,31 +541,14 @@ class Music(commands.Cog):
         return None
 
     async def reload_nodes(self) -> None:
-        """Force-close the Lavalink node and schedule a fresh connection attempt.
-
-        connect_nodes() returns after the first successful connect, so it must be
-        re-launched to retry after a mid-run node failure.
-        """
-        self.node_state = "reloading Lavalink node..."
-        pool_nodes = list(wavelink.Pool.nodes.values())
-        # eject=True is important: Pool.close() leaves dead nodes registered,
-        # and a stale entry makes later Pool.connect() calls look "successful"
-        # while Pool.get_node() still has nothing usable.
-        for _dead in pool_nodes:
-            try:
-                await _dead.close(eject=True)
-            except Exception:
-                pass
+        """Force-close every Lavalink node and schedule a fresh connection."""
+        self.node_state = "reloading Lavalink nodes..."
+        nodes = list(wavelink.Pool.nodes.values())
         lavalink_node = getattr(self.client, "lavalink_node", None)
-        if lavalink_node is not None and lavalink_node not in pool_nodes:
-            pool_nodes.append(lavalink_node)
-        for _node in pool_nodes:
-            _session = getattr(_node, "_session", None)
-            if _session is not None and not _session.closed:
-                try:
-                    await _session.close()
-                except Exception:
-                    pass
+        if lavalink_node is not None and lavalink_node not in nodes:
+            nodes.append(lavalink_node)
+        for node in nodes:
+            await self._close_node(node)
         self.client.lavalink_node = None
         self._schedule_node_connect(force=True)
         _LOG.info("[Music] Lavalink node reload scheduled")
@@ -732,6 +790,31 @@ class Music(commands.Cog):
             await asyncio.sleep(0.25)
         return node.status is wavelink.NodeStatus.CONNECTED
 
+    @staticmethod
+    async def _preflight_candidates(candidates, user_id: str):
+        """Probe every candidate at once; a dead node must not serialize all others."""
+        async def probe(candidate):
+            host, password, secure, port = candidate
+            uri = Music._node_uri(host, secure, port)
+            reason = await Music._preflight_ws(uri, password, user_id)
+            return candidate, uri, reason
+
+        return await asyncio.gather(*(probe(candidate) for candidate in candidates))
+
+    @staticmethod
+    async def _close_node(node) -> None:
+        """Close a failed node and its HTTP session, ejecting it from the Pool."""
+        try:
+            await node.close(eject=True)
+        except Exception:
+            pass
+        session = getattr(node, "_session", None)
+        if session is not None and not session.closed:
+            try:
+                await session.close()
+            except Exception:
+                pass
+
     async def connect_nodes(self) -> None:
         self._node_connect_task = asyncio.current_task()
         # wavelink builds its handshake headers from client.user (it asserts),
@@ -746,18 +829,11 @@ class Music(commands.Cog):
         # stays in the Pool forever and every reconnect cycle is polluted with
         # "connected" entries that Pool.get_node() will never select.
         for _stale in list(wavelink.Pool.nodes.values()):
-            if _stale.status is not wavelink.NodeStatus.DISCONNECTED:
+            # A cancelled reconnect can leave a node stuck in CONNECTING. It
+            # blocks the same identifier forever unless it is ejected too.
+            if _stale.status is wavelink.NodeStatus.CONNECTED:
                 continue
-            try:
-                await _stale.close(eject=True)
-            except Exception:
-                pass
-            _session = getattr(_stale, "_session", None)
-            if _session is not None and not _session.closed:
-                try:
-                    await _session.close()
-                except Exception:
-                    pass
+            await self._close_node(_stale)
 
         env_host = os.getenv("LAVALINK_HOST")
         if env_host:
@@ -773,37 +849,60 @@ class Music(commands.Cog):
             candidates = list(self.LAVALINK_CANDIDATES)
 
         user_id = str(self.client.user.id)
-        self.node_state = f"probing {len(candidates)} Lavalink candidate(s)"
+        target = self._target_node_count()
+        retry_delay = self._reconnect_delay()
+        # Keep trying for a standby node, but don't hammer free public nodes.
+        standby_delay = max(15.0, retry_delay * 3)
 
-        # Primary first, in isolation: Pool.connect() iterates sequentially and
-        # lets non-wavelink errors (timeouts, connector errors) propagate, so a
-        # dead alternate could otherwise abort or delay the whole batch.
         while True:
-            # One entry per candidate, so the user-facing "not ready" reply can
-            # name every reason at once instead of only the last one.
+            connected_uris = self._connected_uris()
+            if len(connected_uris) >= target:
+                self.node_state = f"connected to {len(connected_uris)} Lavalink node(s)"
+                return
+
+            # A standby node already covers failover; never connect the same
+            # URI twice just because a reconnect loop was restarted.
+            pending = [
+                candidate for candidate in candidates
+                if self._node_uri(candidate[0], candidate[2], candidate[3]).rstrip("/")
+                not in connected_uris
+            ]
+            if not pending:
+                self.node_state = f"connected to {len(connected_uris)} Lavalink node(s)"
+                return
+
+            self.node_state = (
+                f"probing {len(pending)} Lavalink candidate(s) "
+                f"({len(connected_uris)}/{target} nodes ready)"
+            )
             notes: list[str] = []
-            for i, (host, pwd, secure, port) in enumerate(candidates):
-                uri = self._node_uri(host, secure, port)
-                self.node_state = f"checking candidate {i + 1}/{len(candidates)} ({uri})"
-                skip_reason = await self._preflight_ws(uri, pwd, user_id)
+            # Sequential preflights meant one dead proxy could delay every
+            # healthy backup by 10s. Probe in parallel instead.
+            probes = await self._preflight_candidates(pending, user_id)
+            for i, (candidate, uri, skip_reason) in enumerate(probes, 1):
+                host, password, _secure, _port = candidate
+                self.node_state = (
+                    f"checking candidate {i}/{len(probes)} ({uri}) "
+                    f"({len(self._connected_uris())}/{target} nodes ready)"
+                )
                 if skip_reason is not None:
                     notes.append(f"{host}: {skip_reason}")
                     _LOG.warning(
                         "[Music] Lavalink candidate %s/%s skipped (%s): preflight %s",
-                        i + 1,
-                        len(candidates),
-                        uri,
-                        skip_reason,
+                        i, len(probes), uri, skip_reason,
                     )
                     continue
-                # retries=0: wavelink defaults to None (retry forever), which
-                # can spin on a dead public node. With 0, our single
-                # connect_nodes() loop owns recovery: the node_disconnected
-                # listener restarts it with fresh preflighted candidates.
-                node = wavelink.Node(uri=uri, password=pwd, retries=0)
-                # Reference kept on the bot so graceful shutdown can close the
-                # node's aiohttp session (Pool.close() does not close it).
-                self.client.lavalink_node = node
+                if uri.rstrip("/") in self._connected_uris():
+                    continue
+
+                # Stable identifier + retries=0: our loop owns recovery, and a
+                # reconnect replaces the dead node instead of duplicating it.
+                node = wavelink.Node(
+                    uri=uri,
+                    password=password,
+                    retries=0,
+                    identifier=self._node_identifier(uri),
+                )
                 try:
                     await asyncio.wait_for(
                         wavelink.Pool.connect(
@@ -815,50 +914,58 @@ class Music(commands.Cog):
                     notes.append(f"{host}: {type(e).__name__}")
                     _LOG.warning(
                         "[Music] Lavalink candidate %s/%s failed (%s): %s",
-                        i + 1,
-                        len(candidates),
-                        uri,
-                        type(e).__name__,
+                        i, len(probes), uri, type(e).__name__,
                     )
+                    await self._close_node(node)
                     continue
 
                 if node.identifier in wavelink.Pool.nodes:
                     # Pool.connect() only waits for the socket to open; the
-                    # node is usable once Lavalink sends `ready`. Some proxies
-                    # open the socket and then never do, which would leave us
-                    # "connected" with Pool.get_node() still raising.
+                    # node is usable once Lavalink sends `ready`.
                     self.node_state = f"waiting for ready from {uri}"
                     if await self._await_node_ready(node, timeout=15.0):
-                        self.node_state = f"connected to {uri}"
-                        _LOG.info("[Music] Lavalink node connected: %s", uri)
-                        return
+                        if getattr(self.client, "lavalink_node", None) is None:
+                            # Shutdown code closes this plus the whole Pool.
+                            self.client.lavalink_node = node
+                        count = len(self._connected_uris())
+                        self.node_state = f"connected to {count} Lavalink node(s)"
+                        _LOG.info("[Music] Lavalink node connected: %s (%s/%s)", uri, count, target)
+                        if count >= target:
+                            return
+                        continue
                     notes.append(f"{host}: opened but never sent ready")
                     _LOG.warning(
-                        "[Music] Lavalink candidate %s/%s opened but never sent ready (%s) - skipping",
-                        i + 1,
-                        len(candidates),
-                        uri,
+                        "[Music] Lavalink candidate %s/%s opened but never sent ready (%s)",
+                        i, len(probes), uri,
                     )
-                    try:
-                        await node.close(eject=True)
-                    except Exception:
-                        pass
+                    await self._close_node(node)
                     if getattr(self.client, "lavalink_node", None) is node:
                         self.client.lavalink_node = None
                     continue
                 notes.append(f"{host}: rejected by Pool.connect")
                 _LOG.warning("[Music] Lavalink node rejected: %s", uri)
+                await self._close_node(node)
 
+            count = len(self._connected_uris())
             detail = "; ".join(notes) or "no candidates evaluated"
-            self.node_state = (
-                f"all {len(candidates)} failed ({detail}) - retrying in 30s"
-            )
-            _LOG.warning(
-                "[Music] All %s Lavalink candidates failed: %s - retrying in 30s",
-                len(candidates),
-                detail,
-            )
-            await asyncio.sleep(30)
+            if count:
+                delay = standby_delay
+                self.node_state = (
+                    f"connected to {count} node(s), looking for standby "
+                    f"({detail}) - retrying in {delay:.0f}s"
+                )
+                _LOG.warning(
+                    "[Music] %s/%s Lavalink node(s) ready; standby search failed: %s - retrying in %.0fs",
+                    count, target, detail, delay,
+                )
+            else:
+                delay = retry_delay
+                self.node_state = f"all {len(probes)} failed ({detail}) - retrying in {delay:.0f}s"
+                _LOG.warning(
+                    "[Music] All %s Lavalink candidates failed: %s - retrying in %.0fs",
+                    len(probes), detail, delay,
+                )
+            await asyncio.sleep(delay)
 
 
     async def display_player_embed(self, player, track, ctx, autoplay=False):
@@ -1544,20 +1651,59 @@ class Music(commands.Cog):
 
     @commands.Cog.listener()
     async def on_wavelink_node_disconnected(self, payload: wavelink.NodeDisconnectedEventPayload):
-        # wavelink's own retries are disabled (retries=0) so a bad node cannot
-        # spin forever. Our candidate loop takes over here; otherwise every
-        # later voice join would time out until someone ran `lr` manually.
-        # Remember every voice session that was live, so it can be rejoined
-        # automatically when a healthy node comes back.
+        dead_node = payload.node
+        alive = [
+            node for node in wavelink.Pool.nodes.values()
+            if node is not dead_node and node.status is wavelink.NodeStatus.CONNECTED
+        ]
+
+        if alive:
+            # A standby node is already ready: move live players to it instead
+            # of disconnecting everyone while a fresh node is probed.
+            target_node = min(alive, key=lambda node: len(getattr(node, "players", {}) or {}))
+            moved = 0
+            failed = 0
+            for vc in list(self.client.voice_clients):
+                if getattr(vc, "node", None) is not dead_node:
+                    continue
+                try:
+                    await vc.switch_node(target_node)
+                    moved += 1
+                except Exception as exc:
+                    failed += 1
+                    channel = getattr(vc, "channel", None)
+                    guild = getattr(vc, "guild", None)
+                    if channel is not None and guild is not None:
+                        self._rejoin_queue[guild.id] = (channel.id, 0)
+                    _LOG.warning(
+                        "[Music] Failed to move player from dead node %s to %s: %s: %s",
+                        dead_node.uri, target_node.uri, type(exc).__name__, exc,
+                    )
+            self.node_state = (
+                f"node {dead_node.uri} failed — {len(alive)} standby node(s) active "
+                f"({moved} player(s) moved)"
+            )
+            _LOG.warning(
+                "[Music] Lavalink node disconnected: %s — %s standby node(s) active, "
+                "%s player(s) moved, %s queued",
+                dead_node.uri, len(alive), moved, failed,
+            )
+            # Replace the lost standby in the background. No force: if the
+            # connect loop is already replenishing, leave it alone.
+            self._schedule_node_connect()
+            return
+
+        # No standby: preserve every live voice session so it is rejoined
+        # automatically when a node comes back. Force a restart because this
+        # event can arrive while the loop is sleeping between retries.
         for vc in list(self.client.voice_clients):
             channel = getattr(vc, "channel", None)
             if channel is not None and getattr(vc, "guild", None) is not None:
                 self._rejoin_queue[vc.guild.id] = (channel.id, 0)
         _LOG.warning(
-            "[Music] Lavalink node disconnected: %s — restarting automatic reconnect (%s voice session(s) queued)",
-            payload.node.uri, len(self._rejoin_queue),
+            "[Music] Lavalink node disconnected: %s — no standby available; "
+            "restarting reconnect (%s voice session(s) queued)",
+            dead_node.uri, len(self._rejoin_queue),
         )
         self.node_state = "Lavalink node disconnected — reconnecting automatically"
-        # No force: if a connect loop is already running (e.g. reload/prune),
-        # leave it alone; its own candidate retry will pick the node back up.
-        self._schedule_node_connect()
+        self._schedule_node_connect(force=True)

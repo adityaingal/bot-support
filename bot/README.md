@@ -80,6 +80,7 @@ bot/
 
 **🎵 Music**
 - Lavalink v4 powered playback
+- Standby Lavalink node for instant failover + fast 5s reconnect
 - YouTube, SoundCloud, JioSaavn support
 - Queue, loop, shuffle, autoplay
 - Seek, rewind, forward controls
@@ -223,6 +224,8 @@ python CodeX.py
 | `LAVALINK_PASSWORD` | — | Lavalink password |
 | `LAVALINK_SECURE` | `true` | `true` = HTTPS, `false` = HTTP |
 | `LAVALINK_PORT` | _(empty)_ | Port — only when `LAVALINK_SECURE=false` |
+| `LAVALINK_STANDBY_NODES` | `1` | Ready backup nodes for instant failover (`0`-`2`) |
+| `LAVALINK_RECONNECT_DELAY` | `5` | Retry delay in seconds when no node is usable (`2`-`30`) |
 | `EMOJI_SYNC` | `true` | Auto-sync application emojis on startup |
 | `API_ENABLED` | `true` | Start the FastAPI dashboard backend |
 | `API_PORT` | `8000` | Port the backend listens on |
@@ -313,7 +316,7 @@ python CodeX.py
 | Problem | Fix |
 |---|---|
 | Bot fails to start | Check `TOKEN` and gateway intents in Developer Portal |
-| Music not working | Verify `LAVALINK_HOST`, `LAVALINK_SECURE`, `LAVALINK_PORT` |
+| Music not working | Verify `LAVALINK_HOST`, `LAVALINK_SECURE`, `LAVALINK_PORT`; for zero downtime use an always-on paid/self-hosted node (free public nodes go down) |
 | Dashboard can't reach API | Check `API_ENABLED=true` and `NEXT_PUBLIC_API_URL` in dashboard |
 | CORS errors | Add your Vercel URL to `CORS_ORIGINS` in `.env` |
 | Emojis showing as plain text | Run once with `EMOJI_SYNC=true` to upload and patch IDs |
