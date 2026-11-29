@@ -417,9 +417,12 @@ class Music(commands.Cog):
         self.inactivity_timeout = 120 
         self.player_inactivity = {}
         # Defensive: no rate limit on any music command, including join/leave.
-        # This also clears a cooldown left by an older loaded version of a cog.
+        # discord.py expects a CooldownMapping; an empty mapping disables the
+        # check without breaking _prepare_cooldowns().
         for command in self.get_commands():
-            command._buckets = None
+            command._buckets = commands.CooldownMapping(
+                None, commands.BucketType.user
+            )
 
     async def cog_check(self, ctx: commands.Context) -> bool:
         """Voice commands need a guild; DM users get the clean NoPrivateMessage reply."""

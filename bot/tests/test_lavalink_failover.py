@@ -43,6 +43,12 @@ class ConfigTests(unittest.TestCase):
         with patch.dict(os.environ, {"LAVALINK_RECONNECT_DELAY": "2"}):
             self.assertEqual(Music._reconnect_delay(), 2.0)
 
+    def test_no_music_command_has_a_live_cooldown(self):
+        for command in Music.__cog_commands__:
+            buckets = getattr(command, "_buckets", None)
+            self.assertIsNotNone(buckets, command.qualified_name)
+            self.assertFalse(buckets.valid, command.qualified_name)
+
     def test_target_node_count_defaults_to_primary_plus_one_standby(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(Music._target_node_count(), 2)
