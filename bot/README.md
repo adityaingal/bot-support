@@ -225,7 +225,7 @@ python CodeX.py
 | `LAVALINK_SECURE` | `true` | `true` = HTTPS, `false` = HTTP |
 | `LAVALINK_PORT` | _(empty)_ | Port — only when `LAVALINK_SECURE=false` |
 | `LAVALINK_STANDBY_NODES` | `1` | Ready backup nodes for instant failover (`0`-`2`) |
-| `LAVALINK_RECONNECT_DELAY` | `5` | Retry delay in seconds when no node is usable (`2`-`30`) |
+| `LAVALINK_RECONNECT_DELAY` | `5` | Retry delay in seconds when no node is usable (`2`-`5`) |
 | `EMOJI_SYNC` | `true` | Auto-sync application emojis on startup |
 | `API_ENABLED` | `true` | Start the FastAPI dashboard backend |
 | `API_PORT` | `8000` | Port the backend listens on |

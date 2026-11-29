@@ -5,7 +5,7 @@ import os
 import sys
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 BOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BOT_DIR)
@@ -33,13 +33,15 @@ class _FakePool:
 
 
 class ConfigTests(unittest.TestCase):
-    def test_reconnect_delay_is_short_and_clamped(self):
+    def test_reconnect_delay_is_short_and_capped_at_five(self):
         with patch.dict(os.environ, {"LAVALINK_RECONNECT_DELAY": "5"}):
             self.assertEqual(Music._reconnect_delay(), 5.0)
         with patch.dict(os.environ, {"LAVALINK_RECONNECT_DELAY": "bad"}):
             self.assertEqual(Music._reconnect_delay(), 5.0)
         with patch.dict(os.environ, {"LAVALINK_RECONNECT_DELAY": "999"}):
-            self.assertEqual(Music._reconnect_delay(), 30.0)
+            self.assertEqual(Music._reconnect_delay(), 5.0)
+        with patch.dict(os.environ, {"LAVALINK_RECONNECT_DELAY": "2"}):
+            self.assertEqual(Music._reconnect_delay(), 2.0)
 
     def test_target_node_count_defaults_to_primary_plus_one_standby(self):
         with patch.dict(os.environ, {}, clear=True):
@@ -241,6 +243,33 @@ class NodeFailoverTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(cog._rejoin_queue, {77: (55, 0), 88: (66, 0)})
         self.assertEqual(scheduled, [{"force": True}])
+
+
+class VoiceRestoreTests(unittest.IsolatedAsyncioTestCase):
+    async def test_already_connected_player_is_not_disconnected(self):
+        cog = Music.__new__(Music)
+        guild = SimpleNamespace(id=77, voice_client=None)
+        channel = SimpleNamespace(id=55, name="Music", guild=guild)
+        player = SimpleNamespace(connected=True, channel=channel, guild=guild)
+        guild.voice_client = player
+
+        cog.client = SimpleNamespace(get_channel=lambda _: channel)
+        cog._rejoin_queue = {77: (55, 0)}
+        cog.clear_stuck_voice = AsyncMock()
+        cog.join_voice = AsyncMock()
+
+        await cog.restore_voice_sessions()
+
+        cog.clear_stuck_voice.assert_not_called()
+        cog.join_voice.assert_not_called()
+        self.assertEqual(cog._rejoin_queue, {})
+
+    async def test_restore_scheduling_is_deduplicated(self):
+        cog = Music.__new__(Music)
+        cog._restore_task = SimpleNamespace(done=lambda: False)
+        cog.client = SimpleNamespace(loop=SimpleNamespace(create_task=AsyncMock()))
+        cog._schedule_restore_voice_sessions()
+        cog.client.loop.create_task.assert_not_called()
 
 
 if __name__ == "__main__":

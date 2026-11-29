@@ -361,7 +361,10 @@ class MusicControlView(LayoutView):
             voice_channel = self.player.channel
             if voice_channel:
                 await voice_channel.edit(status=None)
+            guild_id = getattr(getattr(self.player, "guild", None), "id", None)
             await self.player.disconnect()
+            if guild_id is not None:
+                self._cancel_inactivity(guild_id)
             await interaction.response.send_message(f"Stopped and disconnected by **{interaction.user.display_name}**.")
         else:
             await interaction.response.send_message("Not connected.", ephemeral=True)
@@ -400,6 +403,10 @@ class Music(commands.Cog):
         # guild_id -> (channel_id, retries): voice sessions that were live when
         # the node dropped. Rejoined automatically once a node is ready again.
         self._rejoin_queue: dict[int, tuple[int, int]] = {}
+        # Only one rejoin pass at a time. Multiple "node ready" / health ticks
+        # used to run this concurrently and force-disconnect the same player
+        # again and again (join -> leave -> join loop).
+        self._restore_task: asyncio.Task | None = None
         self._last_health_reconnect = 0.0
         self.client.loop.create_task(self.monitor_inactivity())
         # A silently dead node may not dispatch `node_disconnected`. This
@@ -408,7 +415,11 @@ class Music(commands.Cog):
         self._health_task = self.client.loop.create_task(self.monitor_lavalink_health())
 
         self.inactivity_timeout = 120 
-        self.player_inactivity = {}  
+        self.player_inactivity = {}
+        # Defensive: no rate limit on any music command, including join/leave.
+        # This also clears a cooldown left by an older loaded version of a cog.
+        for command in self.get_commands():
+            command._buckets = None
 
     async def cog_check(self, ctx: commands.Context) -> bool:
         """Voice commands need a guild; DM users get the clean NoPrivateMessage reply."""
@@ -447,12 +458,12 @@ class Music(commands.Cog):
 
     @staticmethod
     def _reconnect_delay() -> float:
-        """Short retry by default; configurable, clamped to avoid hot loops."""
+        """Short retry only; never wait longer than 5 seconds."""
         try:
             delay = float(os.getenv("LAVALINK_RECONNECT_DELAY", "5"))
         except (TypeError, ValueError):
             delay = 5.0
-        return max(2.0, min(30.0, delay))
+        return max(2.0, min(5.0, delay))
 
     @staticmethod
     def _target_node_count() -> int:
@@ -481,7 +492,7 @@ class Music(commands.Cog):
             if self._rejoin_queue:
                 try:
                     wavelink.Pool.get_node()
-                    await self.restore_voice_sessions()
+                    self._schedule_restore_voice_sessions()
                 except Exception:
                     pass
             await asyncio.sleep(60)
@@ -578,14 +589,52 @@ class Music(commands.Cog):
             pass
         await asyncio.sleep(1.0)
 
+    def _schedule_restore_voice_sessions(self) -> None:
+        """Run a single rejoin pass even if several events ask for one."""
+        if self._restore_task is not None and not self._restore_task.done():
+            return
+        self._restore_task = self.client.loop.create_task(
+            self.restore_voice_sessions()
+        )
+
     async def restore_voice_sessions(self) -> None:
-        """Rejoin voice channels that were live before the node dropped."""
+        """Rejoin voice channels that were live before the node dropped.
+
+        Never tear down a healthy connection just because the node recovered.
+        That used to produce a join -> leave -> join loop on every node flap.
+        """
         targets = dict(self._rejoin_queue)
         self._rejoin_queue.clear()
         for guild_id, (channel_id, tries) in targets.items():
             channel = self.client.get_channel(channel_id)
             if channel is None:
                 continue
+
+            existing = channel.guild.voice_client
+            current = getattr(existing, "channel", None)
+            if existing is not None and getattr(existing, "connected", False):
+                if current is not None and current.id == channel_id:
+                    _LOG.info(
+                        "[Music] Already in voice channel %s (guild %s); "
+                        "skipping rejoin",
+                        channel.name, guild_id,
+                    )
+                    continue
+                # Connected somewhere else in the same guild: move instead of
+                # disconnecting and reconnecting (no audible leave/join cycle).
+                try:
+                    await existing.move_to(channel)
+                    _LOG.info(
+                        "[Music] Moved to voice channel %s (guild %s) after node recovery",
+                        channel.name, guild_id,
+                    )
+                    continue
+                except Exception as exc:
+                    _LOG.warning(
+                        "[Music] Could not move player in guild %s (%s): %s: %s",
+                        guild_id, channel.name, type(exc).__name__, exc,
+                    )
+
             try:
                 await self.clear_stuck_voice(channel.guild)
                 await self.join_voice(channel, attempts=2)
@@ -610,6 +659,14 @@ class Music(commands.Cog):
         or discord.ClientException for the caller to turn into a message.
         """
         guild = channel.guild
+        # Already in the requested channel: nothing to join, so never trigger a
+        # leave/rejoin cycle from a duplicate event or health tick.
+        existing = guild.voice_client
+        if (existing is not None
+                and getattr(existing, "connected", False)
+                and getattr(existing, "channel", None) is not None
+                and existing.channel.id == channel.id):
+            return existing
         me = guild.me
         if me is not None:
             perms = channel.permissions_for(me)
@@ -673,47 +730,87 @@ class Music(commands.Cog):
                     )
         raise last_error
 
+    def _cancel_inactivity(self, guild_id) -> None:
+        """Stop any pending inactivity disconnect for a guild."""
+        task = self.player_inactivity.pop(guild_id, None)
+        if task is not None and not task.done():
+            task.cancel()
+
     async def check_inactivity(self, guild_id):
         guild = self.client.get_guild(guild_id)
         if not guild:
             return
 
-        player = None
-        for vc in self.client.voice_clients:
-            if vc.guild.id == guild.id:
-                player = vc
-                break
+        player = next(
+            (vc for vc in self.client.voice_clients if vc.guild.id == guild.id),
+            None,
+        )
+        channel = getattr(player, "channel", None) if player else None
+        alone = (
+            player is not None
+            and getattr(player, "connected", False)
+            and getattr(player, "playing", False)
+            and channel is not None
+            and len(channel.members) == 1
+        )
 
-        if player and player.playing and len(player.channel.members) == 1:
-            await self.inactivity_timer(guild)
+        task = self.player_inactivity.get(guild_id)
+        if not alone:
+            # Someone joined, playback stopped, or the bot left: cancel the
+            # pending timer so it can never disconnect an active session.
+            if task is not None and not task.done():
+                task.cancel()
+            self.player_inactivity.pop(guild_id, None)
+            return
 
-    async def inactivity_timer(self, guild):
-        await asyncio.sleep(self.inactivity_timeout)
-        if len(guild.voice_channels[0].members) == 1:
-            player = None
-            for vc in self.client.voice_clients:
-                if vc.guild.id == guild.id:
-                    player = vc
-                    break
-            if player:
-                await player.disconnect(force=True)
-                try:
-                    support = Button(label='Support', style=discord.ButtonStyle.link, url='https://discord.gg/UVRWygSpJq')
-                    vote = Button(label='Vote', style=discord.ButtonStyle.link, url='https://top.gg/bot//vote')
-                    view = LayoutView(timeout=None)
-                    container = build_container(
-                        TextDisplay("**Inactive Timeout**"),
-                        Separator(visible=True),
-                        TextDisplay("Bot has been disconnected due to inactivity (being idle in Voice Channel) for more than 2 minutes."),
-                        Separator(visible=True),
-                        ActionRow(support, vote),
-                        Separator(visible=True),
-                        TextDisplay(f"*Thanks for choosing {BRAND_NAME}!*"),
-                    )
-                    view.add_item(container)
-                    await player.ctx.channel.send(view=view)
-                except:
-                    pass
+        if task is not None and not task.done():
+            return
+        self.player_inactivity[guild_id] = self.client.loop.create_task(
+            self.inactivity_timer(guild_id, channel.id)
+        )
+
+    async def inactivity_timer(self, guild_id, channel_id):
+        try:
+            await asyncio.sleep(self.inactivity_timeout)
+            player = next(
+                (vc for vc in self.client.voice_clients if vc.guild.id == guild_id),
+                None,
+            )
+            channel = getattr(player, "channel", None) if player else None
+            # Re-check the channel the bot is actually in. The old code looked
+            # at guild.voice_channels[0], which could be a different, empty
+            # channel and disconnected a busy player.
+            if (
+                player is None
+                or not getattr(player, "connected", False)
+                or not getattr(player, "playing", False)
+                or channel is None
+                or channel.id != channel_id
+                or len(channel.members) != 1
+            ):
+                return
+            await player.disconnect(force=True)
+            try:
+                support = Button(label='Support', style=discord.ButtonStyle.link, url='https://discord.gg/UVRWygSpJq')
+                vote = Button(label='Vote', style=discord.ButtonStyle.link, url='https://top.gg/bot//vote')
+                view = LayoutView(timeout=None)
+                container = build_container(
+                    TextDisplay("**Inactive Timeout**"),
+                    Separator(visible=True),
+                    TextDisplay("Bot has been disconnected due to inactivity (being idle in Voice Channel) for more than 2 minutes."),
+                    Separator(visible=True),
+                    ActionRow(support, vote),
+                    Separator(visible=True),
+                    TextDisplay(f"*Thanks for choosing {BRAND_NAME}!*"),
+                )
+                view.add_item(container)
+                await player.ctx.channel.send(view=view)
+            except Exception:
+                pass
+        except asyncio.CancelledError:
+            raise
+        finally:
+            self.player_inactivity.pop(guild_id, None)
 
     # Public Lavalink nodes die often. Candidates are tried in order until one
     # connects; env vars override the primary (LAVALINK_HOST/PASSWORD/...).
@@ -851,8 +948,8 @@ class Music(commands.Cog):
         user_id = str(self.client.user.id)
         target = self._target_node_count()
         retry_delay = self._reconnect_delay()
-        # Keep trying for a standby node, but don't hammer free public nodes.
-        standby_delay = max(15.0, retry_delay * 3)
+        # Keep trying for a standby node, but retry within the same 5s window.
+        standby_delay = 5.0
 
         while True:
             connected_uris = self._connected_uris()
@@ -1180,7 +1277,6 @@ class Music(commands.Cog):
     @commands.command(name="play", aliases=['p'], usage="play <query>", help="Plays a song or playlist.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def play(self, ctx: commands.Context, *, query: str):
         
         await self.play_source(ctx, query)
@@ -1189,7 +1285,6 @@ class Music(commands.Cog):
     @commands.command(name="search", usage="search <query>", help="Searches music from multiple platforms.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def search2(self, ctx: commands.Context, *, query: str):
         if not ctx.author.voice:
             await ctx.send(view=CV2(f"{WARNING} You need to be in a voice channel to use this command."))
@@ -1201,7 +1296,6 @@ class Music(commands.Cog):
     @commands.command(name="nowplaying", aliases=["nop"], usage="nowplaying", help="Shows the info about current playing song.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def nowplaying(self, ctx: commands.Context):
         vc = ctx.voice_client
         if not vc or not vc.playing:
@@ -1254,7 +1348,6 @@ class Music(commands.Cog):
     @commands.command(name="autoplay", usage="autoplay", help="Toggles autoplay mode.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def autoplay(self, ctx: commands.Context):
         vc = ctx.voice_client
         if not vc or not vc.playing:
@@ -1274,7 +1367,6 @@ class Music(commands.Cog):
     @commands.command(name="loop", usage="loop", help="Toggles loop mode.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def loop(self, ctx: commands.Context):
         vc = ctx.voice_client
         if not vc or not vc.playing:
@@ -1295,7 +1387,6 @@ class Music(commands.Cog):
     @commands.command(name="pause", usage="pause", help="Pauses the current song.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def pause(self, ctx: commands.Context):
         vc = ctx.voice_client
         if not vc or not vc.playing:
@@ -1316,7 +1407,6 @@ class Music(commands.Cog):
     @commands.command(name="resume", usage="resume", help="Resumes the paused song.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def resume(self, ctx: commands.Context):
         vc = ctx.voice_client
         if not vc or not vc.playing:
@@ -1337,7 +1427,6 @@ class Music(commands.Cog):
     @commands.command(name="skip", usage="skip", help="Skips the current song.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def skip(self, ctx: commands.Context):
         vc = ctx.voice_client
         if not vc or not vc.playing:
@@ -1362,7 +1451,6 @@ class Music(commands.Cog):
     @commands.command(name="shuffle", usage="shuffle", help="Shuffles the queue.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def shuffle(self, ctx: commands.Context):
         vc = ctx.voice_client
         if not vc or not vc.playing:
@@ -1382,7 +1470,6 @@ class Music(commands.Cog):
     @commands.command(name="stop", usage="stop", help="Stops the current song and clears the queue.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def stop(self, ctx: commands.Context):
         player: wavelink.Player = cast(wavelink.Player, ctx.voice_client)
         vc = ctx.voice_client
@@ -1405,7 +1492,6 @@ class Music(commands.Cog):
     @commands.command(name="volume", aliases=["vol"], usage="volume <level>", help="Sets the volume of the player.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def volume(self, ctx: commands.Context, level: int):
         vc = ctx.voice_client
 
@@ -1429,7 +1515,6 @@ class Music(commands.Cog):
     @commands.command(name="queue", usage="queue", help="Shows the current queue.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def queue(self, ctx: commands.Context):
         vc = ctx.voice_client
 
@@ -1455,7 +1540,6 @@ class Music(commands.Cog):
     @commands.command(name="clearqueue", usage="clearqueue", help="Clears the queue.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def clearqueue(self, ctx: commands.Context):
         vc = ctx.voice_client
 
@@ -1476,7 +1560,6 @@ class Music(commands.Cog):
     @commands.command(name="replay", usage="replay", help="Replays the current song.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def replay(self, ctx: commands.Context):
         vc = ctx.voice_client
 
@@ -1497,7 +1580,6 @@ class Music(commands.Cog):
     @commands.command(name="join", aliases=["connect"], usage="join", help="Joins the voice channel.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def join(self, ctx: commands.Context):
         if not ctx.author.voice:
             await ctx.send(view=CV2("You need to join a voice channel first."))
@@ -1559,7 +1641,6 @@ class Music(commands.Cog):
     @commands.hybrid_command(name="disconnect", aliases=["dc", "leave"], usage="disconnect", help="Disconnects the bot from the voice channel.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def disconnect(self, ctx: commands.Context):
         vc = ctx.voice_client
         if not vc:
@@ -1572,6 +1653,7 @@ class Music(commands.Cog):
 
         if vc:
             await vc.disconnect()
+            self._cancel_inactivity(ctx.guild.id)
             await ctx.send(view=CV2("Disconnected from the voice channel."))
         else:
             await ctx.send(view=CV2("Bot is not connected to any voice channel."))
@@ -1579,7 +1661,6 @@ class Music(commands.Cog):
     @commands.command(name="seek", usage="seek <percentage>", help="Seeks to a specific percentage of the song.")
     @blacklist_check()
     @ignore_check()
-    @commands.cooldown(1, 3, commands.BucketType.user)
     async def seek(self, ctx: commands.Context, percentage: int):
         if not 1 <= percentage <= 100:
             await ctx.send(view=CV2("Please provide a percentage between 1 and 100."))
@@ -1647,7 +1728,7 @@ class Music(commands.Cog):
         self._voice_timeout_streak = 0
         self._last_voice_timeout_at = 0.0
         if self._rejoin_queue:
-            asyncio.create_task(self.restore_voice_sessions())
+            self._schedule_restore_voice_sessions()
 
     @commands.Cog.listener()
     async def on_wavelink_node_disconnected(self, payload: wavelink.NodeDisconnectedEventPayload):
